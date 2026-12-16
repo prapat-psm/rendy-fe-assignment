@@ -4,6 +4,7 @@ import { isAccessDenied, useApi, type Booking, type BookingRole } from "@/api";
 export const bookingsKeys = {
   all: ["bookings"] as const,
   list: (role: BookingRole) => ["bookings", "list", role] as const,
+  /** Cached as `Booking | null`: `null` means the person may not see it (denied or not found), see `useBooking`. */
   detail: (id: string) => ["bookings", "detail", id] as const,
 };
 

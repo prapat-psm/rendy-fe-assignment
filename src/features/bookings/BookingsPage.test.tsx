@@ -96,6 +96,24 @@ describe("BookingsPage", () => {
       expect(screen.queryByText("Omar Haddad")).not.toBeInTheDocument();
     });
 
+    it("shows the booking as not available when the refresh finds it no longer exists", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking", new ApiError("NOT_FOUND", "Booking not found"));
+      await refreshBooking(app);
+
+      expect(await screen.findByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
+      expect(screen.queryByText("Omar Haddad")).not.toBeInTheDocument();
+    });
+
+    it("does not show the previous booking when the next one fails to load", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await app.router.navigate("/bookings/b2?as=renter");
+
+      expect(await screen.findByRole("heading", { name: "Couldn't load bookings" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Booking details" })).not.toBeInTheDocument();
+    });
+
     it("shows the booking as not available when the refresh returns someone else's booking", async () => {
       const app = await openTent();
       const tent = app.api.control.db.bookings.find((item) => item.id === "b1");
