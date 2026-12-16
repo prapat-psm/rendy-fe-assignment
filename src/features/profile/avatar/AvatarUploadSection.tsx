@@ -31,22 +31,17 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadAvatar();
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
 
-  // One object URL per chosen file, revoked when the preview ends: success, failure or unmount.
+  // The preview URL is created with the state that shows it, so the first render after picking a file already
+  // shows it. The effect only releases it when the preview ends: success, failure or unmount.
   useEffect(() => {
-    if (!pendingFile) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(pendingFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [pendingFile]);
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -60,7 +55,7 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     }
     setValidationError(null);
     // Show the new photo straight away; the upload catches up.
-    setPendingFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
     setProgress(0);
     try {
       await upload.mutateAsync({ file, onProgress: setProgress });
@@ -68,11 +63,11 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
       // Either the upload or saving the profile failed: the old photo is still the saved one.
       setUploadFailed(true);
     } finally {
-      setPendingFile(null);
+      setPreviewUrl(null);
     }
   };
 
-  const shownUrl = (pendingFile && previewUrl) || avatarUrl;
+  const shownUrl = previewUrl ?? avatarUrl;
 
   return (
     <section className="card avatar-section" aria-labelledby={`${inputId}-heading`}>
