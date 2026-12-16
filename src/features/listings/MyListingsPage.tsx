@@ -19,18 +19,29 @@ export function MyListingsPage() {
   const toast = useToast();
   const [wizard, setWizard] = useState<WizardState>(null);
   const [idNotice, setIdNotice] = useState<UnverifiedIdState | null>(null);
+  const [checkingId, setCheckingId] = useState(false);
 
   const showGenericError = () => toast.error("Something went wrong. Please try again.");
 
   // Lending rule for now: the wizard needs a verified ID. The API separately needs a verified email.
-  const requestAddListing = () => {
-    const idVerification = profile.data?.idVerification;
-    if (idVerification === "verified") {
-      setIdNotice(null);
-      setWizard({ mode: "create" });
-    } else if (idVerification) {
-      setIdNotice(idVerification);
+  // A verified answer from the cache opens the wizard at once. Anything else (including no answer yet) is
+  // checked with the server first, so a member who has just passed the ID check is not turned away by a
+  // stale profile. If the check fails we keep the wizard closed rather than guess.
+  const requestAddListing = async () => {
+    setIdNotice(null);
+    let idVerification = profile.data?.idVerification;
+    if (idVerification !== "verified") {
+      setCheckingId(true);
+      const result = await profile.refetch();
+      setCheckingId(false);
+      if (!result.isSuccess) {
+        toast.error("We couldn't check your account. Please try again.");
+        return;
+      }
+      idVerification = result.data.idVerification;
     }
+    if (idVerification === "verified") setWizard({ mode: "create" });
+    else setIdNotice(idVerification);
   };
 
   const submitWizard = (draft: ListingDraft) => {
@@ -70,7 +81,9 @@ export function MyListingsPage() {
     <div className="page">
       <div className="page__header">
         <h1>My listings</h1>
-        <Button onClick={requestAddListing}>Add listing</Button>
+        <Button onClick={() => void requestAddListing()} loading={checkingId}>
+          Add listing
+        </Button>
       </div>
 
       {idNotice ? <IdVerificationNotice state={idNotice} /> : null}
