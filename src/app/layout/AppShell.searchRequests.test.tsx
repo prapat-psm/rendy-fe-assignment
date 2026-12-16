@@ -85,4 +85,52 @@ describe("AppShell search requests (FE-2)", () => {
 
     expect(searchesSince()).toHaveLength(0);
   });
+
+  it("picking both dates sends one request", async () => {
+    const { user, searchesSince } = await openApp("/");
+    await openPanel(user);
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-12-20" } });
+    await settle();
+    expect(searchesSince()).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-22" } });
+    await settle();
+
+    expect(searchesSince()).toEqual([expect.objectContaining({ from: "2026-12-20", to: "2026-12-22" })]);
+  });
+
+  it("Apply sends one request", async () => {
+    const { user, searchesSince } = await openApp("/");
+    await user.type(await openPanel(user), "drill");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await settle();
+
+    expect(searchesSince()).toEqual([expect.objectContaining({ q: "drill" })]);
+  });
+
+  it("the same word after Clear searches again", async () => {
+    const { user, router, searchesSince } = await openApp("/");
+    await user.type(await openPanel(user), "tent");
+    await settle();
+    expect(router.state.location.search).toBe("?q=tent");
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await settle();
+    expect(router.state.location.search).toBe("");
+
+    await user.type(screen.getByRole("searchbox", { name: "Keyword" }), "tent");
+    await settle();
+    expect(searchesSince().filter((query) => query.q === "tent")).toHaveLength(2);
+    expect(router.state.location.search).toBe("?q=tent");
+  });
+
+  it("the panel stays quiet after a search while it stays open", async () => {
+    const { user, searchesSince } = await openApp("/");
+    await user.type(await openPanel(user), "lens");
+    await settle();
+    await settle();
+    await settle();
+
+    expect(searchesSince()).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Search and filters" })).toBeInTheDocument();
+  });
 });

@@ -1,20 +1,34 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { SEARCH_TYPING_DELAY_MS, SearchOverlay } from "./SearchOverlay";
-import { createDefaultDraft, draftHasErrors, type SearchDraft } from "./searchDraft";
+import { SEARCH_TYPING_DELAY_MS, SearchOverlay, type SearchCommitOptions } from "./SearchOverlay";
+import { createDefaultDraft, draftFromParams, draftHasErrors, type SearchDraft } from "./searchDraft";
 
-const onCommit = vi.fn((draft: SearchDraft) => !draftHasErrors(draft));
+const onCommit = vi.fn((draft: SearchDraft, _options?: SearchCommitOptions) => !draftHasErrors(draft));
 
-function Harness({ presentation = "inline" as const, initial = createDefaultDraft() }: { presentation?: "inline" | "sheet"; initial?: SearchDraft }) {
+function Harness({
+  presentation = "inline" as const,
+  initial = createDefaultDraft(),
+  rerenderOnCommit = false,
+}: {
+  presentation?: "inline" | "sheet";
+  initial?: SearchDraft;
+  /** Re-renders after each search and passes a new `onCommit` every time, as AppShell does. */
+  rerenderOnCommit?: boolean;
+}) {
   const [draft, setDraft] = useState(initial);
   const [open, setOpen] = useState(true);
+  const [, setCommits] = useState(0);
+  const commitAndRerender = (next: SearchDraft, options?: SearchCommitOptions) => {
+    setCommits((count) => count + 1);
+    return onCommit(next, options);
+  };
   return (
     <SearchOverlay
       open={open}
       draft={draft}
       onDraftChange={setDraft}
-      onCommit={onCommit}
+      onCommit={rerenderOnCommit ? commitAndRerender : onCommit}
       onClear={() => setDraft(createDefaultDraft())}
       onClose={() => setOpen(false)}
       presentation={presentation}
@@ -136,6 +150,41 @@ describe("SearchOverlay", () => {
       expect(onCommit.mock.calls).toEqual([
         [expect.objectContaining({ keyword: "tent", startDate: "2026-12-20", endDate: "2026-12-22", maxPriceText: "100" }), { close: true }],
       ]);
+    });
+
+    it("a parent that re-renders with a new onCommit after each search does not search again", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness rerenderOnCommit />);
+      fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "lens" } });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it("opening with a search from the URL sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness initial={draftFromParams(new URLSearchParams("q=tent&maxPrice=40&from=2026-12-20&to=2026-12-22"))} />);
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it("a slider moved with the keyboard searches once per key release", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const slider = screen.getByRole("slider", { name: "Minimum price slider" });
+      fireEvent.keyUp(slider, { key: "Tab" });
+      expect(onCommit).not.toHaveBeenCalled();
+      fireEvent.change(slider, { target: { value: "5" } });
+      fireEvent.change(slider, { target: { value: "10" } });
+      fireEvent.keyUp(slider, { key: "ArrowRight" });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ minPriceText: "10" });
     });
   });
 });
