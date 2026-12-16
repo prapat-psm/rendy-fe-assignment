@@ -267,4 +267,20 @@ describe("MyListingsPage: review follow-ups", () => {
     expect(api.control.calls("updateListing")).toHaveLength(2);
     expect(api.control.calls("refreshSession")).toHaveLength(1);
   });
+
+  it("does not open Add a listing on its own after the member opened and closed another wizard meanwhile", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await screen.findByRole("list", { name: "Your listings" });
+    api.control.db.user = { ...api.control.db.user, idVerification: "verified" };
+    api.control.setLatency(200, "getProfile");
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    await user.click(screen.getByRole("button", { name: "Edit Cordless drill" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Edit listing" })).getByRole("button", { name: "Close" }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add listing" })).toBeEnabled();
+  });
 });
