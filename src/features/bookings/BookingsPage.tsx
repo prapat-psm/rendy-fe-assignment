@@ -36,8 +36,9 @@ export function BookingsPage() {
   if (!session.data) return <LoadingOverlay visible label="Loading bookings…" />;
   // Someone else's booking, or one that does not exist: the same page, so the link reveals nothing.
   if (verifiedRole === null) return <NotAvailableState role={roleInUrl ?? "renter"} />;
-  // The booking could not be read (not a denial): say so, and let the person try again.
-  if (bookingId && booking.isError && !denied) return <BookingsLoadFailed onRetry={() => void booking.refetch()} />;
+  // The booking could not be read at all on this visit (not a denial): say so, and let the person try again.
+  // A failed refresh keeps the last good data (React Query keeps `data` on a refetch error), so it keeps the page.
+  if (bookingId && booking.isError && !denied && !booking.data) return <BookingsLoadFailed onRetry={() => void booking.refetch()} />;
 
   const role: BookingRole = verifiedRole ?? roleInUrl ?? "renter";
   return (

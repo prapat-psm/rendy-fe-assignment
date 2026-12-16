@@ -50,6 +50,18 @@ describe("BookingsPage", () => {
       await waitFor(() => expect(app.api.control.calls("getBooking").length).toBe(before + 1));
     }
 
+    it("keeps the list and the open booking when the refresh fails", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+
+      expect(app.queryClient.getQueryState(bookingsKeys.detail("b1"))?.status).toBe("error");
+      const drawer = screen.getByRole("dialog", { name: "Booking details" });
+      expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Things you rent" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Couldn't load bookings" })).not.toBeInTheDocument();
+    });
+
     it("shows the booking as not available when the refresh returns someone else's booking", async () => {
       const app = await openTent();
       const tent = app.api.control.db.bookings.find((item) => item.id === "b1")!;
