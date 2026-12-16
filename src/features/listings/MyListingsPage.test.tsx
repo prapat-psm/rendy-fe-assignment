@@ -65,3 +65,37 @@ describe("MyListingsPage: only members with a verified ID can add listings", () 
     expect(await screen.findByRole("dialog", { name: "Add a listing" })).toBeInTheDocument();
   });
 });
+
+describe("MyListingsPage: checking the ID with the server", () => {
+  it("re-checks a cached unverified ID before turning the member away", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await screen.findByRole("list", { name: "Your listings" });
+    api.control.db.user = { ...api.control.db.user, idVerification: "verified" };
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    expect(await screen.findByRole("dialog", { name: "Add a listing" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("waits for the profile when Add listing is clicked before it has loaded", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "unverified" } } });
+    api.control.setLatency(200, "getProfile");
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+
+    expect(await screen.findByRole("heading", { name: "Verify your ID to start lending" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
+  });
+
+  it("says so, and keeps the wizard closed, when it cannot check the ID", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "unverified" } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await screen.findByRole("list", { name: "Your listings" });
+    api.control.failAlways("getProfile");
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't check your account. Please try again.");
+    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
+  });
+});
