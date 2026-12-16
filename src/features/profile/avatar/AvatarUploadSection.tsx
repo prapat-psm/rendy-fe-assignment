@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { Button } from "@/components/common/Button";
 import { useUploadAvatar } from "./useUploadAvatar";
 import "./AvatarUploadSection.css";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const UPLOAD_FAILED_MESSAGE = "Your photo didn't upload. Please try again.";
+const UPLOAD_FAILED_KEPT_MESSAGE = "Your photo didn't upload, so we kept your previous one. Please try again.";
 
 export interface AvatarUploadSectionProps {
   avatarUrl: string | null;
@@ -29,14 +31,23 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadAvatar();
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [uploadFailed, setUploadFailed] = useState(false);
+
+  // The preview URL is created with the state that shows it, so the first render after picking a file already
+  // shows it. The effect only releases it when the preview ends: success, failure or unmount.
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    setUploadFailed(false);
     const problem = validateFile(file);
     if (problem) {
       setValidationError(problem);
@@ -44,15 +55,20 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     }
     setValidationError(null);
     // Show the new photo straight away; the upload catches up.
-    setPendingFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
     setProgress(0);
     try {
       await upload.mutateAsync({ file, onProgress: setProgress });
-      setPendingFile(null);
-    } catch {}
+    } catch (error) {
+      // Either the upload or saving the profile failed: the old photo is still the saved one.
+      console.error("Avatar upload failed", error);
+      setUploadFailed(true);
+    } finally {
+      setPreviewUrl(null);
+    }
   };
 
-  const shownUrl = pendingFile ? URL.createObjectURL(pendingFile) : avatarUrl;
+  const shownUrl = previewUrl ?? avatarUrl;
 
   return (
     <section className="card avatar-section" aria-labelledby={`${inputId}-heading`}>
@@ -94,9 +110,9 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
             onChange={(event) => void handleFileChange(event)}
           />
           <p className="field__hint">JPEG, PNG or WebP, up to 5 MB.</p>
-          {validationError ? (
+          {validationError || uploadFailed ? (
             <p className="field__error" role="alert">
-              {validationError}
+              {validationError ?? (avatarUrl ? UPLOAD_FAILED_KEPT_MESSAGE : UPLOAD_FAILED_MESSAGE)}
             </p>
           ) : null}
         </div>
