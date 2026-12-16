@@ -4,6 +4,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## FE-1: Letters disappear from the header search
 
+- **Pull request:** [#3](https://github.com/prapat-psm/rendy-fe-assignment/pull/3)
 - **Cause:** `AppShell` copied the URL into the search draft on every URL change (`useEffect(..., [searchParams])`). A search moves the URL only after its results load, so on a slow connection the URL for "ca" lands while the field already says "cam", and the sync overwrites it with "ca". Related: every search navigated when its own request finished, so an older search answering late (or after a newer one, or after Clear) could still move the page to older results.
 - **Fix:** (`src/app/layout/AppShell.tsx`, done test-first: each red test is committed before its fix)
   - When the panel's search navigates, it records the target href in a one-shot ref. The URL-to-draft sync skips exactly that one change (and clears the ref), because the draft already holds that search plus anything typed since. Every other change still syncs: Back/Forward, links, first load. A first version marked panel entries with history state; review pointed out that state sticks to the entry and would also skip later navigations that carry it along, so it was replaced (test added for that case).
@@ -17,7 +18,8 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## FE-2: Searches sent twice
 
-- **How I worked:** first I found the root cause, then fixed it test-first, with a separate red/green commit for each behaviour (Superpowers `systematic-debugging` → `writing-plans` → `test-driven-development`). The plan and the evidence are in `docs/superpowers/plans/2026-12-16-fe2-duplicate-search-requests.md`. Each `fix(search)` commit message says which test was red and why.
+- **Pull request:** [#5](https://github.com/prapat-psm/rendy-fe-assignment/pull/5)
+- **How I worked:** first I found the root cause, then fixed it test-first, with a separate red/green commit for each behaviour (Superpowers `systematic-debugging` → `writing-plans` → `test-driven-development`). The plan and the evidence are in `docs/superpowers/plans/2026-12-16-fe2-duplicate-search-requests.md` (added in PR #5). Each `fix(search)` commit message says which test was red and why.
 - **Cause:** the desktop panel searched from a `useEffect` that watched the draft, its `*Touched` flags and `onCommit`, and armed its 400 ms timer again whenever any of them changed:
   - `onCommit` is a new function on every `AppShell` render, and each search re-renders `AppShell` (navigate, then the URL→draft sync). I logged the effect while typing `lens`: it armed twice more after the search with the same keyword, and `searchListings({ q: "lens" })` ran twice (step 1).
   - Enter, Apply, dates and slider release searched directly but never cancelled the timer from the same edit (steps 2 and 3).
@@ -29,7 +31,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
   - A slider searches on release only if it moved, and moving it drops a pending typed-price search.
   - Clear, closing the panel, unmounting it and switching to the mobile sheet cancel a pending search. This is on purpose: text typed less than 400 ms before Escape or close is not searched, because closing is not a search action. The text stays in the draft and is searched on the next search action.
   - `onCommit` is read through a ref.
-  - One `autoSearch` flag limits everything except Apply to the inline panel. On the mobile sheet, Enter (the keyboard's Search key) runs Apply, so the sheet still searches only through Apply. Prapat confirmed this after the PR review.
+  - One `autoSearch` flag limits everything except Apply to the inline panel. On the mobile sheet, Enter (the keyboard's Search key) runs Apply, so the sheet still searches only through Apply. I confirmed this choice after the PR review.
   - A slider move is also settled on `pointercancel` and `blur`, so a drag that ends without a `pointerup` on the slider can't leave a search pending for the next Tab.
   - Enter that only confirms an IME composition (Japanese, Chinese) does not search (`isComposing`), found in the AI review.
   - Closing the panel also forgets a slider move whose release never came (Escape before the arrow key is released), so tabbing past the slider after reopening sends nothing. Found in the AI review.
@@ -45,19 +47,21 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## FE-3: Bank account pop-ups
 
+- **Pull request:** [#6](https://github.com/prapat-psm/rendy-fe-assignment/pull/6)
 - **Cause:** `ModalPortal` only portals its children into `<body>` and locks scroll. It has no dialog semantics, no keyboard handling and no focus management, and the three Payouts pop-ups did none of it themselves (only the delete one had a bare `role="dialog"` with no name and no `aria-modal`). The delete confirmation also drew its own `.modal-btn` buttons because `Button` had no secondary or destructive variant and no 48 px size.
 - **Fix (ModalPortal API, Button API):**
   - `ModalPortal` takes an optional `dialog` prop: `{ labelledBy, describedBy?, onClose?, initialFocusRef?, returnFocusRef? }`. With it, the children are wrapped in a `role="dialog"` `aria-modal="true"` element labelled by the caller's title id. On open, focus moves to `initialFocusRef` or the first focusable element. Escape calls `onClose` (leave it out to ignore Escape, e.g. while saving). Tab and Shift+Tab wrap inside, and focus that lands outside is pulled back. On close, focus goes back to `returnFocusRef` or to whatever had focus when the dialog opened (captured during render, so `autoFocus` inside can't hide it). Keys are handled on `document` so Escape and Tab still work after the focused button turns disabled and focus drops to `<body>`. A small stack makes only the innermost open dialog react.
   - `Button`: new `secondary` and `destructive` variants and an `m` size (48 px). `primary`/`s` stay the defaults.
   - Payouts: all three pop-ups use the dialog mode and shared `Button` (size `m` in footers). Add focuses the Bank select and ignores Escape while saving. Remove focuses Cancel so Enter can't remove an account by accident, and keeps the accessible name "Remove account" while busy (spinner and `aria-busy` instead of "Removing…"). "Bank account removed" sends focus back to "Add bank account" on close, because the row that started the flow is gone by then. The old `.modal-btn` styles are deleted.
 - **How existing ModalPortal callers stay unchanged:** the dialog mode is opt-in. Without `dialog` the render path is the same `createPortal(children, document.body)` with no wrapper element, and the new effects return early, so the search sheet, `SlideOutDrawer` (which manages its own dialog) and the address delete confirmation behave exactly as before. A test pins this: no wrapper, no role, no focus change, Escape ignored, scroll lock as before.
-- **How it was built:** test-first (superpowers TDD workflow, plan in `docs/superpowers/plans/2026-12-16-fe3-accessible-dialogs.md`). Each behaviour has a red commit with the failing test and a green commit with the code, so `git log` shows the order. The legacy-mode tests came first as characterisation tests (they pass on the old code by design) to guard "existing callers unchanged" through every step.
+- **How it was built:** test-first (superpowers TDD workflow, plan in `docs/superpowers/plans/2026-12-16-fe3-accessible-dialogs.md`, added in PR #6). Each behaviour has a red commit with the failing test and a green commit with the code, so `git log` shows the order. The legacy-mode tests came first as characterisation tests (they pass on the old code by design) to guard "existing callers unchanged" through every step.
 - **Tests added:** `ModalPortal.test.tsx` (legacy mode unchanged; role, `aria-modal` and name; initial focus default and via ref; Tab/Shift+Tab wrap, skipping disabled; focus recovery from `<body>` and from outside; Escape closes and returns focus; Escape ignored without `onClose`; `returnFocusRef`; only the innermost dialog handles Escape). `Button.test.tsx` (each variant and size, defaults, destructive loading keeps its name). `PayoutsPage.test.tsx` (each of the three pop-ups end to end: dialog name and description, initial focus, trap, Escape, Escape ignored while saving, focus return, shared buttons).
 - **After AI review:** the remove pop-up can no longer be dismissed mid-request (Escape ignored, Cancel and Close disabled), and Close on the add pop-up is disabled while saving like Cancel. The dialog now moves focus on every Tab itself, so the cycle is exactly its own focusable list (controls in a disabled `fieldset` are skipped, any non-`false` `contenteditable` counts). The opener capture only flips state in effects, so a render React throws away can't skip or wipe it; StrictMode, Suspense, autoFocus and unmount-while-open tests guard it.
 - **Next steps / risks:** the page behind is not made `inert`/`aria-hidden`, so a screen reader's virtual cursor can still reach it in browsers that ignore `aria-modal`; making the app root `inert` while a dialog is open is the next step. Backdrop click to close is not part of the opt-in yet. The focusable query has no visibility check (jsdom has no layout), ignores positive `tabindex` order and shadow DOM, so a focusable element hidden with CSS would be in the Tab cycle. `SlideOutDrawer` and the address delete confirmation could move onto the dialog mode later, after checking their own tests.
 
 ## FE-4: Open booking disappears
 
+- **Pull request:** [#1](https://github.com/prapat-psm/rendy-fe-assignment/pull/1)
 - **Cause:** `BookingsPage` decided what to render from `booking.isError` alone. React Query v5 keeps the last good `data` when a background refetch (window focus after `staleTime`, invalidation) fails, but it also flips the query to `status: "error"`. So any failed refresh of `getBooking` matched `bookingId && isError && !denied` and the whole page (list and drawer) was swapped for "Couldn't load bookings", even though the booking was still in hand. A second, quieter problem: a denial was stored as an error next to the old cached booking, so if a denial was followed by a failed refresh the page would fall back to the cached booking and show it again.
 - **Fix:** `useBooking` now treats a denial (`FORBIDDEN` / `NOT_FOUND`) as an answer and resolves it to `null` instead of throwing. That replaces the cached booking, so nothing stale can come back. Only real failures stay errors. `BookingsPage` derives the role from `data` (`undefined` = nothing known yet, `null` or someone else's booking = "This page isn't available") and shows "Couldn't load bookings" only when there is an error and no data at all, i.e. the first load on this visit failed. The list already handled its own refetch errors this way (`isError && !data`).
 - **Tests added (TDD, test first):** in `BookingsPage.test.tsx`. First two characterization tests that already passed and must keep passing: a first-load failure shows "Couldn't load bookings" and "Try again" recovers; a refresh that returns a booking now belonging to someone else shows "This page isn't available". Then one red-green cycle per bug: (1) a failed refresh keeps the drawer and the list (red: drawer gone); (2) a denied refresh shows "This page isn't available" and a later failed refresh does not bring the booking back (red: the stale booking reappeared). Each cycle is its own commit with the red output in the message.
@@ -67,6 +71,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## FE-5: Failed photo upload
 
+- **Pull request:** [#2](https://github.com/prapat-psm/rendy-fe-assignment/pull/2)
 - **Cause (both problems):**
   - *Photo stays after a failure:* `AvatarUploadSection` set `pendingFile` to show the preview and only cleared it after `mutateAsync` resolved. The `catch {}` swallowed the error, so on any failure (`uploadAvatar` or the follow-up `updateProfile` inside the same mutation) `pendingFile` stayed set: the preview of the unsaved photo stayed on screen and nothing was shown. The saved profile was never changed, which is why a reload brought the old photo back.
   - *Blob URL leak:* `URL.createObjectURL(pendingFile)` ran in the render body and was never revoked. Every re-render during the upload (each progress tick, any parent re-render) minted a new blob URL holding the file in memory, and none of them were ever released.
@@ -76,6 +81,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## FE-6: Only verified members can add listings
 
+- **Pull request:** [#7](https://github.com/prapat-psm/rendy-fe-assignment/pull/7)
 - **Design:**
   - *ID check (wizard gate).* Lives in `MyListingsPage` (`requestAddListing`), in front of the "Add listing" button only, because that is the one entry point product asked to gate; edit and hide are left to the API. It reads `Profile.idVerification` from the existing `useProfile` query. A cached `verified` opens the wizard at once (no extra request, no change for verified members). Any other cached value is re-fetched before the member is turned away, so someone who has just passed the ID check in another tab is not blocked by a stale profile. If not verified, the wizard stays closed and an inline notice (`IdVerificationNotice`) says why, with wording per state (unverified, pending, rejected), and links to the Trust Center. If the profile hasn't loaded yet, the click waits for it. If it can't be loaded, the member is told we couldn't check their account; we fail closed rather than open the wizard.
   - *Recognising `EMAIL_NOT_VERIFIED`.* `isEmailNotVerified(error)` in `src/api/errors.ts` matches on `ApiError.code`, never the message text. The page routes that one error to `EmailVerificationNotice` ("Verify your email to manage listings", link to `/account/verify-email`); every other error keeps the generic toast. In the wizard (publish, save changes) the notice is passed through the wizard's existing `error` slot so it appears next to the button that failed and the wizard stays open. For hide/show it appears above the list. The notice names the email explicitly: a member with a verified ID and an unverified email reaches this point, and an ID message would contradict the gate they just passed. It is persistent (`role="alert"`, not a toast) so the link doesn't disappear after five seconds.
@@ -87,12 +93,51 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## Code review (REVIEW.md)
 
+- **Pull request:** [#4](https://github.com/prapat-psm/rendy-fe-assignment/pull/4)
 - **Cause:** `AddressListCard` keeps server state by hand. Its `try` blocks treat "the refresh after a save failed" as "the save failed", so the screen rolls back, or keeps a deleted row, while the server has already changed. Its versions then go stale, so the next action fails too. The `getProfile` refetch it awaits doesn't touch address data, and it is the most likely call to fail.
-- **Fix:** test-first, following the superpowers TDD workflow (plan in `docs/superpowers/plans/`). Each cycle: write the failing tests, watch them fail for the expected reason, then write the smallest fix. Cycle 1: no rollback after a successful save. Cycle 2: row actions disabled during set default, and `CONFLICT` reloads the list and explains. Cycle 3: load error with "Try again", the list stays visible during a delete, and Escape is ignored mid-delete. Then a refactor to `features/address/hooks.ts` (`useQuery`/`useMutation` with invalidation), with every test kept green.
+- **Fix:** test-first, following the superpowers TDD workflow (plan in `docs/superpowers/plans/2026-12-16-address-list-card-review.md`, added in PR #4). Each cycle: write the failing tests, watch them fail for the expected reason, then write the smallest fix. Cycle 1: no rollback after a successful save. Cycle 2: row actions disabled during set default, and `CONFLICT` reloads the list and explains. Cycle 3: load error with "Try again", the list stays visible during a delete, and Escape is ignored mid-delete. Then a refactor to `features/address/hooks.ts` (`useQuery`/`useMutation` with invalidation), with every test kept green.
 - **Tests added:** 6 in `AddressListCard.test.tsx`. They cover refresh failure after set default and after delete, overlapping actions, a stale-version delete, a load error and retry, and delete in progress. The 3 existing tests are unchanged and still pass.
 - **After AI review:** the "Address deleted" toast moved from `mutate()`'s per-call `onSuccess` (skipped by TanStack Query once the component unmounts) to a hook-level `onDeleted` in `useDeleteAddress`, so a delete that finishes after the visitor leaves the page is still confirmed. Test (red first): leave the page during a slow delete.
 - **Next steps / risks:** move the delete dialog onto FE-3's `ModalPortal` dialog mode and `Button` variants once that merges, which also covers focus. Decide with product what deleting the default address should do (REVIEW 8). The set-default flow still sends the whole address because the API has no partial update.
 
 ## Anything else
 
-Problems you noticed but did not fix, and why.
+### Problems I noticed but did not fix
+
+These are written in full under each ticket. In short:
+
+- Other screens that branch on `isError` (for example listing detail) may have the same "failed refresh hides the data" bug as FE-4. Not checked, to stay inside the time budget.
+- The page behind an open dialog is not `inert` (FE-3). A screen reader's virtual cursor can still reach it in browsers that ignore `aria-modal`.
+- Older searches are not cancelled, because `LendlotApi` takes no `AbortSignal` (FE-1). This costs bandwidth, not correctness.
+- A photo that uploads but fails to save is left orphaned on the CDN (FE-5). This needs a backend cleanup or a retry of just the save step.
+- Each arrow-key release on a price slider is one search (FE-2).
+- What deleting the default address should do is a product question (code review, comment 8).
+- Enter in the price fields does not search, and clearing one of two dates does not search again (FE-2). Both behave as they did before. Whether they should is a product question.
+- After a photo uploads, the preview switches to the CDN URL straight away. On a slow network the image may blank for a moment. Preloading the saved URL first would avoid it (FE-5).
+- Screen-reader gestures on the price sliders may send `change` without a key or pointer release, so the search would wait for blur (FE-2). This needs testing on a real device.
+- The dialog mode pulls focus back from anything focusable in another portal (a toast's Dismiss button, a popover). No dialog opens one today. If one does, add an allow-list (FE-3).
+
+### State of the hand-in
+
+- Each ticket is one branch and one pull request (see the link in each section). The PRs touch different files, apart from their own section of this file.
+- All seven ticket PRs are merged into `main`. On `main` with this file, `npm test` (17 files, 171 tests), `npm run typecheck` and `npm run build` pass.
+- FE-1 (#3) and FE-2 (#5) are in the same search flow. FE-2 changes only `SearchOverlay.tsx` and FE-1 changes only `AppShell.tsx`, and the merged run above includes both sets of tests.
+
+### How I used Claude Code, and the AI review
+
+- **Coding.** I used Claude Code for most of the code, one session per ticket. Each session followed the same steps: find the root cause first, write a short plan, then work test-first (a failing test commit, then the fix commit), so the history shows the order. The plans for FE-2, FE-3 and the code review are in `docs/superpowers/plans/` (added in PRs #5, #6 and #4).
+- **AI review on every PR, to raise quality.** I added a GitHub Action, "Claude AI Review" (`.github/workflows/claude-review.yml`), that reviews each pull request with a checklist written for this repo: loading, error and empty states when the API is slow or fails; race conditions and stale results; TanStack Query keys, invalidation and rollback; accessibility (role, label, focus, keyboard); type safety; and tests that check what the user sees, including failure cases. It writes inline comments and a summary split into blocking, should fix and nit. I also installed the Claude GitHub App workflows (`claude-code-review.yml`, and `claude.yml` for `@claude` mentions).
+- **What the review caught.** I treated each finding as a second opinion: I checked it, and if I agreed I fixed it test-first like any other bug. The points marked "from review" above came from this loop, for example:
+  - FE-1: the first fix used history state, which sticks to the entry and could skip later syncs. Replaced with a one-shot ref.
+  - FE-3: the remove pop-up could be dismissed while the request was running, and Tab could land on controls inside a disabled `fieldset`.
+  - FE-4: after a failed refresh the drawer showed old details without saying so. It now says so and offers "Try again".
+  - FE-5: the error message spoke of a "previous photo" for a member who had none, and the real error was swallowed instead of logged.
+  - FE-6: a slow ID check could replace a wizard the member had already opened.
+- **The problem: usage limits.** The review Actions run on the same Claude subscription token (`CLAUDE_CODE_OAUTH_TOKEN`) as my coding sessions. Every push started two review workflows on the same diff (`claude-review.yml` and `claude-code-review.yml`), and each review → fix → push cycle started them again. With seven PRs open at once, this used up the usage limit. The review runs on #1, #2 and #3 then failed after about half a second with `total_cost_usd: 0` and an empty `modelUsage` in the log (for example [this run](https://github.com/prapat-psm/rendy-fe-assignment/actions/runs/49845558749/attempts/1)): the run was refused at the start, so the red check is not a problem found in the code. The same limit slowed my coding sessions, so I could not finish everything within the time I planned.
+- **What I would change.** Keep one review workflow, not two. Run it when a PR is marked ready for review (or on a label), not on every push. Batch review fixes into one push. Run a quick local review before pushing, and keep the Action for a final pass. With those changes, the same review loop would use a fraction of the tokens. After the token was replaced, I re-ran the failed reviews on every PR and worked through what they found (marked "AI review" in the sections above).
+
+### What I would do next with more time
+
+- Move the address delete confirmation and `SlideOutDrawer` onto FE-3's `ModalPortal` dialog mode, which also gives them focus handling.
+- Make the page behind an open dialog `inert` (FE-3), and pass React Query's `AbortSignal` to the API so older searches are cancelled (FE-1).
+- Ask product the open questions in FE-6 and the code review.
