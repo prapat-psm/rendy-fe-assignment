@@ -152,3 +152,17 @@ describe("AddressListCard: slow reload after a delete", () => {
     expect(screen.getByRole("button", { name: "Delete Home" })).toBeEnabled();
   });
 });
+
+describe("AddressListCard: leaving the page during a delete", () => {
+  it("still confirms the delete after the visitor has moved to another page", async () => {
+    const { user, api, router } = renderApp({ route: "/account/addresses" });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    api.control.setLatency(300, "deleteAddress");
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    await router.navigate("/");
+    expect(screen.queryByRole("list", { name: "Saved addresses" })).not.toBeInTheDocument();
+
+    expect(await screen.findByText("Address deleted", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(api.control.db.addresses.map((item) => item.id)).toEqual(["a-home"]);
+  });
+});
