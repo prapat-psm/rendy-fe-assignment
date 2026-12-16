@@ -18,9 +18,9 @@ export function MyListingsPage() {
   const updateListing = useUpdateListing();
   const toast = useToast();
   const [wizard, setWizard] = useState<WizardState>(null);
-  // Read by the async ID check, which must not replace a wizard the member opened while it was waiting.
-  const wizardRef = useRef(wizard);
-  wizardRef.current = wizard;
+  // Bumped whenever the member opens or closes a wizard. The async ID check only acts if nothing changed
+  // while it waited, so a late answer never replaces or reopens a wizard the member has moved on from.
+  const wizardIntent = useRef(0);
   const [idNotice, setIdNotice] = useState<UnverifiedIdState | null>(null);
   const [checkingId, setCheckingId] = useState(false);
   /** Where to show the "verify your email" notice: in the wizard (publish, save) or above the list (hide, show). */
@@ -36,10 +36,12 @@ export function MyListingsPage() {
   const openWizard = (next: Exclude<WizardState, null>) => {
     setIdNotice(null);
     setEmailBlocked(null);
+    wizardIntent.current += 1;
     setWizard(next);
   };
 
   const closeWizard = () => {
+    wizardIntent.current += 1;
     setWizard(null);
     setEmailBlocked(null);
   };
@@ -53,15 +55,20 @@ export function MyListingsPage() {
     setEmailBlocked(null);
     let idVerification = profile.data?.idVerification;
     if (idVerification !== "verified") {
+      const intent = wizardIntent.current;
       setCheckingId(true);
-      const result = await profile.refetch();
-      setCheckingId(false);
+      let result;
+      try {
+        result = await profile.refetch();
+      } finally {
+        setCheckingId(false);
+      }
+      if (wizardIntent.current !== intent) return;
       if (!result.isSuccess) {
         toast.error("We couldn't check your account. Please try again.");
         return;
       }
       idVerification = result.data.idVerification;
-      if (wizardRef.current) return;
     }
     if (idVerification === "verified") openWizard({ mode: "create" });
     else setIdNotice(idVerification);
