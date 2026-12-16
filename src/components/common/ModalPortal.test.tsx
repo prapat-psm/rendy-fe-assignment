@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
 
 /** A page with an opener and a dialog that has a title, a description and four buttons. */
@@ -119,6 +119,39 @@ describe("ModalPortal", () => {
       expect(dialog).toHaveAttribute("aria-modal", "true");
       expect(dialog).toHaveAccessibleDescription("Change the thing.");
     });
+
+    it("moves focus to the first focusable element when it opens", async () => {
+      await openDialog();
+      expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+    });
+
+    it("moves focus to initialFocusRef when given", async () => {
+      await openDialog({ focusSecond: true });
+      expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+    });
+
+    it("calls onClose on Escape", async () => {
+      const onClose = vi.fn();
+      const { user } = await openDialog({ onClose });
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("still closes on Escape after focus has dropped to <body>", async () => {
+      // Happens when the focused button turns disabled, e.g. a loading submit button.
+      const onClose = vi.fn();
+      const { user } = await openDialog({ onClose });
+      (document.activeElement as HTMLElement).blur();
+      expect(document.body).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores Escape when onClose is left out (e.g. while saving)", async () => {
+      const { user } = await openDialog({ options: { onClose: undefined } });
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("dialog", { name: "Edit thing" })).toBeInTheDocument();
+    });
   });
 });
-
