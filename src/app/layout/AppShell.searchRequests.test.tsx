@@ -133,4 +133,28 @@ describe("AppShell search requests (FE-2)", () => {
     expect(searchesSince()).toHaveLength(1);
     expect(screen.getByRole("dialog", { name: "Search and filters" })).toBeInTheDocument();
   });
+
+  it("an invalid price range sends nothing on Enter or Apply", async () => {
+    const { user, api, searchesSince } = await openApp("/");
+    await openPanel(user);
+    await user.type(screen.getByRole("textbox", { name: "Minimum price" }), "80");
+    await user.type(screen.getByRole("textbox", { name: "Maximum price" }), "20{Enter}");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await settle();
+
+    expect(screen.getByText("Maximum must be at least the minimum")).toBeInTheDocument();
+    expect(searchesSince()).toHaveLength(0);
+    expect(submittedEvents(api)).toHaveLength(0);
+  });
+
+  it("tabbing through the panel onto the sliders sends nothing", async () => {
+    const { user, searchesSince } = await openApp("/?q=tent");
+    await openPanel(user);
+    const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+    while (document.activeElement !== slider) await user.tab();
+    await user.tab();
+    await settle();
+
+    expect(searchesSince()).toHaveLength(0);
+  });
 });

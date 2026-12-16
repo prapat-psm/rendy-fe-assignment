@@ -23,16 +23,16 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
   - A slider searches on release only if it moved, and moving it drops a pending typed-price search.
   - Clear, closing the panel and unmounting it cancel a pending search.
   - `onCommit` is read through a ref.
-  - One `autoSearch` flag limits everything except Apply to the inline panel.
+  - One `autoSearch` flag limits everything except Apply to the inline panel. On the mobile sheet, Enter (the keyboard's Search key) runs Apply, so the sheet still searches only through Apply. Prapat confirmed this after the PR review.
+  - A slider move is also settled on `pointercancel` and `blur`, so a drag that ends without a `pointerup` on the slider can't leave a search pending for the next Tab.
   - I did not add deduplication to `commitSearch`, so an explicit repeat (Enter, Apply, the same word after Clear) still reaches the server, as the ticket asks.
 - **How FE-1 and FE-2 affect each other:** FE-1's bug (the URL→draft sync overwriting typed text) also fed FE-2, because the overwrite changed the draft and armed the old effect again. Now searches are tied to events, so no draft change that comes from the URL (Back/Forward, a category link, FE-1's sync) can send a request. FE-2 doesn't touch `AppShell`, so FE-1's guards there stay as they are.
 - **Tests added:**
-  - `src/app/layout/AppShell.searchRequests.test.tsx` drives the whole app and counts `searchListings` calls and `search_submitted` events for these cases: a typing pause, Enter, slider release, both dates, Apply, opening on `/?q=tent`, Tab or click on an unmoved slider, the same word after Clear, and staying quiet after a search.
-  - `SearchOverlay.test.tsx` adds unit cases: a long slider drag after a typed price, Escape or Clear during the pause, the mobile sheet searching only on Apply, a parent re-rendering with a new `onCommit`, opening with a draft from the URL, and keyboard slider moves.
+  - `src/app/layout/AppShell.searchRequests.test.tsx` drives the whole app and counts `searchListings` calls and `search_submitted` events for these cases: a typing pause, Enter, slider release, both dates, Apply, opening on `/?q=tent`, Tab or click on an unmoved slider (also with real `user.tab()`), an invalid price range on Enter/Apply, the same word after Clear, and staying quiet after a search.
+  - `SearchOverlay.test.tsx` adds unit cases: a long slider drag after a typed price, Escape or Clear during the pause, the mobile sheet searching only through Apply (Enter = Apply), a lost slider release (`pointercancel`, blur), unmount during the pause, a parent re-rendering with a new `onCommit`, opening with a draft from the URL, and keyboard slider moves.
   - 11 of these fail against the original `SearchOverlay.tsx`.
 - **Next steps / risks:**
   - Each separate arrow-key release on a slider is one search. A short debounce on keyboard releases would fix that if analytics care.
-  - Product should say whether Enter on the mobile sheet should act like Apply. I kept "only Apply" literally.
   - `commitSearch` could drop a search identical to one still loading. TanStack Query already shares an in-flight fetch for the same key.
 
 ## FE-3: Bank account pop-ups
