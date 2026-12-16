@@ -64,14 +64,16 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
   const dialogRef = useRef(dialog);
   dialogRef.current = dialog;
 
-  // Remember what had focus before the dialog opened. This is read during render, before
-  // React commits the dialog, so children that focus themselves (autoFocus) can't hide it.
+  // Remember what had focus before the dialog opened. It is read during the first render
+  // that opens the dialog, before React commits it, so children that focus themselves
+  // (autoFocus) can't hide it. Only effects change `committedOpenRef` and clear the opener,
+  // so a render that React throws away (StrictMode, Suspense, concurrent rendering) can
+  // neither skip the capture nor wipe it: the first attempt wins until the dialog closes.
   const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
-  if (isOpen && !wasOpenRef.current && isDialog && typeof document !== "undefined") {
+  const committedOpenRef = useRef(false);
+  if (isOpen && isDialog && !committedOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }
-  wasOpenRef.current = isOpen;
 
   useEffect(() => {
     if (!isOpen || !lockScroll) {
@@ -86,11 +88,17 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     };
   }, [isOpen, lockScroll]);
 
+  // An opening render that never committed must not leave its opener behind for the next open.
+  useLayoutEffect(() => {
+    if (!isOpen) openerRef.current = null;
+  }, [isOpen]);
+
   // Move focus in on open, give it back on close.
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!isOpen || !isDialog || !container) return;
 
+    committedOpenRef.current = true;
     openDialogs.push(container);
     if (!container.contains(document.activeElement)) {
       const target = dialogRef.current?.initialFocusRef?.current ?? focusableIn(container)[0] ?? container;
@@ -99,6 +107,8 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
 
     const opener = openerRef.current;
     return () => {
+      committedOpenRef.current = false;
+      openerRef.current = null;
       const index = openDialogs.lastIndexOf(container);
       if (index !== -1) openDialogs.splice(index, 1);
 
