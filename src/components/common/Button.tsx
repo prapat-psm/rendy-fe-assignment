@@ -5,16 +5,19 @@ import "./Button.css";
 // Pill buttons from the design kit. `aria-disabled` gets the disabled look too,
 // for buttons that stay clickable so they can explain why an action is unavailable.
 
-type ButtonVariant = "primary" | "ghost";
-type ButtonSize = "s" | "l";
+export type ButtonVariant = "primary" | "secondary" | "destructive" | "ghost";
+export type ButtonSize = "s" | "m" | "l";
 
 const variantClassName: Record<ButtonVariant, string> = {
   primary: "btn--primary",
+  secondary: "btn--secondary",
+  destructive: "btn--destructive",
   ghost: "btn--ghost",
 };
 
 const sizeClassName: Record<ButtonSize, string> = {
   s: "btn--s",
+  m: "btn--m",
   l: "btn--l",
 };
 
