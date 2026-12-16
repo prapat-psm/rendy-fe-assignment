@@ -83,6 +83,12 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   // A slider searches when it is released, and only if it moved since the last release: tabbing onto it, or clicking
   // its thumb without moving it, sends nothing.
   const sliderMovedRef = React.useRef(false);
+  const moveSlider = (nextDraft: SearchDraft) => {
+    onDraftChange(nextDraft);
+    sliderMovedRef.current = true;
+    // A typed price may have left a search waiting; the release sends this one instead.
+    cancelTypingSearch();
+  };
   const releaseSlider = () => {
     if (!sliderMovedRef.current) return;
     sliderMovedRef.current = false;
@@ -217,10 +223,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               aria-label="Minimum price slider"
               onChange={(event) => {
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
-                onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
-                sliderMovedRef.current = true;
-                // A typed price may have left a search waiting; the release sends this one instead.
-                cancelTypingSearch();
+                moveSlider({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
@@ -234,10 +237,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               aria-label="Maximum price slider"
               onChange={(event) => {
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
-                onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
-                sliderMovedRef.current = true;
-                // A typed price may have left a search waiting; the release sends this one instead.
-                cancelTypingSearch();
+                moveSlider({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
