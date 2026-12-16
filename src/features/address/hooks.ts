@@ -41,7 +41,8 @@ export function useSetDefaultAddress() {
         current?.map((item) => (item.id === updated.id ? updated : item)),
       );
     },
-    // The server also bumped the old default's version, so always reload.
+    // The server also bumped the old default's version. Returning the promise keeps the
+    // mutation pending until the reload ends, so no row action can send that stale version.
     onSettled: () => queryClient.invalidateQueries({ queryKey: addressKeys.all }),
   });
 }
@@ -55,6 +56,10 @@ export function useDeleteAddress() {
     onSuccess: (_result, address) => {
       queryClient.setQueryData<Address[]>(addressKeys.all, (current) => current?.filter((item) => item.id !== address.id));
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: addressKeys.all }),
+    // A delete changes no other address's version, so reload in the background and
+    // let the dialog close as soon as the server confirms.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: addressKeys.all });
+    },
   });
 }

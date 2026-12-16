@@ -121,6 +121,11 @@ I fixed the component test-first (red, green, then refactor). The plan is in `do
 | 6 | "keeps the list on screen and ignores Escape while a delete is running" | Partly fixed: the list stays and the dialog can't close mid-delete. Focus after a delete is still open |
 | 7 | Same test, for Escape | Partly fixed: the focus trap and shared `Button` wait for FE-3's `ModalPortal` dialog mode |
 | 8 | None | Open: needs a product decision |
+| PR review follow-ups | "shows a loading status…", "shows the loading status while retrying…", "explains a failed delete and returns focus…", "closes the dialog and confirms as soon as the delete succeeds" | Fixed: loading status, focus back to the row after a failed delete, and the delete no longer waits for the reload |
+
+Still open, found in PR review:
+- `aria-label="Use Studio as default"` doesn't contain the visible text "Use as default" (WCAG 2.5.3, Label in Name). This predates the branch. Suggested fix: keep the visible text and add the name in a visually hidden span.
+- Row buttons use `disabled` while busy, so focus is dropped. Switch to `aria-disabled` with a guard in the handler, and set where focus goes after each action, together with FE-3's dialog mode.
 
 ## Suggested tests for the fix
 

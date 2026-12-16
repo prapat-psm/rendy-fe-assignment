@@ -139,3 +139,16 @@ describe("AddressListCard: review follow-ups", () => {
     expect(api.control.db.addresses).toHaveLength(2);
   });
 });
+
+describe("AddressListCard: slow reload after a delete", () => {
+  it("closes the dialog and confirms as soon as the delete succeeds", async () => {
+    const api = createFakeApi();
+    const { user } = renderApp({ route: "/account/addresses", api });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    api.control.setLatency(5000, "listAddresses");
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    expect(await screen.findByText("Address deleted", {}, { timeout: 1000 })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Home" })).toBeEnabled();
+  });
+});
