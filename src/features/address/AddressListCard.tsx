@@ -29,7 +29,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   const toast = useToast();
   const addressesQuery = useAddresses();
   const setDefault = useSetDefaultAddress();
-  const remove = useDeleteAddress();
+  const remove = useDeleteAddress({ onDeleted: () => toast.success("Address deleted") });
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteAddress, setPendingDeleteAddress] = useState<Address | null>(null);
   // The row's Delete button that opened the dialog, so focus can go back to it.
@@ -65,7 +65,6 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
     if (!pendingDeleteAddress) return;
     setError(null);
     remove.mutate(pendingDeleteAddress, {
-      onSuccess: () => toast.success("Address deleted"),
       onError: (err) => setError(isConflict(err) ? CONFLICT_MESSAGE : "We couldn't delete this address."),
       onSettled: () => setPendingDeleteAddress(null),
     });

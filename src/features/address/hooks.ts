@@ -47,14 +47,19 @@ export function useSetDefaultAddress() {
   });
 }
 
-/** Deletes `address`. On success it leaves the list at once, even if the reload afterwards fails. */
-export function useDeleteAddress() {
+/**
+ * Deletes `address`. On success it leaves the list at once, even if the reload afterwards fails.
+ * `onDeleted` is a hook-level callback: unlike one passed to `mutate`, it still runs when the
+ * component has unmounted, so the visitor hears about a delete that finished after they moved on.
+ */
+export function useDeleteAddress({ onDeleted }: { onDeleted?: (address: Address) => void } = {}) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (address: Address) => api.deleteAddress(address.id, address.version),
     onSuccess: (_result, address) => {
       queryClient.setQueryData<Address[]>(addressKeys.all, (current) => current?.filter((item) => item.id !== address.id));
+      onDeleted?.(address);
     },
     // A delete changes no other address's version, so reload in the background and
     // let the dialog close as soon as the server confirms.
