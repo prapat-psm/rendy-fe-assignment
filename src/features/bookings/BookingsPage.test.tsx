@@ -103,16 +103,44 @@ describe("BookingsPage", () => {
       await refreshBooking(app);
 
       const drawer = screen.getByRole("dialog", { name: "Booking details" });
-      app.api.control.setLatency(300, "getBooking");
+      // Long enough that a slow test machine still sees the retry in flight.
+      app.api.control.setLatency(1000, "getBooking");
       app.api.control.failNext("getBooking");
       await app.user.click(within(drawer).getByRole("button", { name: "Try again" }));
 
       expect(within(drawer).getByRole("status")).toHaveTextContent("Refreshing…");
-      expect(within(drawer).getByRole("button", { name: "Try again" })).toBeDisabled();
+      const retry = within(drawer).getByRole("button", { name: "Try again" });
+      expect(retry).toHaveAttribute("aria-disabled", "true");
 
-      await waitFor(() => expect(within(drawer).getByRole("status")).toHaveTextContent("Couldn't refresh this booking. Showing saved details."));
-      expect(within(drawer).getByRole("button", { name: "Try again" })).toBeEnabled();
+      await waitFor(
+        () => expect(within(drawer).getByRole("status")).toHaveTextContent("Couldn't refresh this booking. Showing saved details."),
+        { timeout: 3000 },
+      );
+      expect(within(drawer).getByRole("button", { name: "Try again" })).not.toHaveAttribute("aria-disabled", "true");
       expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
+    });
+
+    it("keeps keyboard focus on Try again while it retries, and in the drawer once the retry works", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+
+      const drawer = screen.getByRole("dialog", { name: "Booking details" });
+      app.api.control.setLatency(1000, "getBooking");
+      const retry = within(drawer).getByRole("button", { name: "Try again" });
+      retry.focus();
+      await app.user.keyboard("{Enter}");
+
+      expect(within(drawer).getByRole("status")).toHaveTextContent("Refreshing…");
+      expect(retry).toHaveFocus();
+      // A second press while it retries sends nothing more.
+      const callsBefore = app.api.control.calls("getBooking").length;
+      await app.user.keyboard("{Enter}");
+      expect(app.api.control.calls("getBooking").length).toBe(callsBefore);
+
+      await waitFor(() => expect(within(drawer).getByRole("status")).toBeEmptyDOMElement(), { timeout: 3000 });
+      expect(within(drawer).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+      expect(drawer).toHaveFocus();
     });
 
     it("shows the booking as not available when the refresh finds it is no longer theirs", async () => {
