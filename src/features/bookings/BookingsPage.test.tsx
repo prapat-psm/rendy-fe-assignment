@@ -55,6 +55,7 @@ describe("BookingsPage", () => {
       app.api.control.failNext("getBooking");
       await refreshBooking(app);
 
+      // Setup check, not user-facing: proves the refresh really failed, so the assertions below test the error path.
       expect(app.queryClient.getQueryState(bookingsKeys.detail("b1"))?.status).toBe("error");
       const drawer = screen.getByRole("dialog", { name: "Booking details" });
       expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
@@ -97,7 +98,8 @@ describe("BookingsPage", () => {
 
     it("shows the booking as not available when the refresh returns someone else's booking", async () => {
       const app = await openTent();
-      const tent = app.api.control.db.bookings.find((item) => item.id === "b1")!;
+      const tent = app.api.control.db.bookings.find((item) => item.id === "b1");
+      if (!tent) throw new Error("seed booking b1 missing");
       tent.renterId = "someone-else";
       await refreshBooking(app);
 
