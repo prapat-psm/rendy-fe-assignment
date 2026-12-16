@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "@/test-utils";
+import { createFakeApi } from "@/api";
 
 describe("AddressListCard", () => {
   it("lists the default address first", async () => {
@@ -54,5 +55,29 @@ describe("AddressListCard: a failed refresh never undoes a saved change", () => 
     expect(screen.queryByText("Studio")).not.toBeInTheDocument();
     expect(screen.getByText("1 saved address")).toBeInTheDocument();
     expect(api.control.db.addresses.map((item) => item.id)).toEqual(["a-home"]);
+  });
+});
+
+describe("AddressListCard: overlapping actions and stale versions", () => {
+  it("disables every row action while a new default is being saved", async () => {
+    const api = createFakeApi();
+    api.control.setLatency(200, "updateAddress");
+    const { user } = renderApp({ route: "/account/addresses", api });
+    await user.click(await screen.findByRole("button", { name: "Use Studio as default" }));
+    expect(screen.getByRole("button", { name: "Delete Home" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Studio" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete Home" })).toBeEnabled(), { timeout: 2000 });
+  });
+
+  it("reloads the list and explains when a delete hits a stale version", async () => {
+    const { user, api } = renderApp({ route: "/account/addresses" });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    // Someone else changed Studio in another tab.
+    api.control.db.addresses = api.control.db.addresses.map((item) =>
+      item.id === "a-work" ? { ...item, label: "Workshop", version: item.version + 1 } : item,
+    );
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This address was changed somewhere else. We've refreshed it, please try again.");
+    expect(await screen.findByRole("button", { name: "Delete Workshop" })).toBeInTheDocument();
   });
 });

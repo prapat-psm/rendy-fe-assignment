@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { useApi } from "@/api";
+import { isApiError, useApi } from "@/api";
 import type { Address } from "@/api";
 import { ModalPortal } from "@/components/common/ModalPortal";
 import { useToast } from "@/components/common/Toast";
 import { cn } from "@/lib/cn";
 import "./AddressListCard.css";
+
+const CONFLICT_MESSAGE = "This address was changed somewhere else. We've refreshed it, please try again.";
+
+const isConflict = (err: unknown) => isApiError(err) && err.status === "CONFLICT";
 
 const KIND_LABELS: Record<string, string> = {
   home: "Home",
@@ -97,7 +101,12 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
       );
     } catch (err: any) {
       setAddresses(previousAddresses);
-      setError(err?.message || "We couldn't change your default address");
+      if (isConflict(err)) {
+        setError(CONFLICT_MESSAGE);
+        await loadAddresses({ showLoading: false, quiet: true });
+      } else {
+        setError(err?.message || "We couldn't change your default address");
+      }
       setSettingDefaultAddressId(null);
       return;
     }
@@ -133,7 +142,12 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
       await api.deleteAddress(addressId, address.version);
     } catch (err) {
       console.error("Failed to delete address", err);
-      setError("We couldn't delete this address");
+      if (isConflict(err)) {
+        setError(CONFLICT_MESSAGE);
+        await loadAddresses({ quiet: true });
+      } else {
+        setError("We couldn't delete this address");
+      }
       setLoading(false);
       return;
     }
@@ -191,7 +205,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
                     className="link-button link-button--danger"
                     onClick={() => setPendingDeleteAddress(address)}
                     aria-label={`Delete ${name}`}
-                    disabled={loading}
+                    disabled={loading || Boolean(settingDefaultAddressId)}
                   >
                     Delete
                   </button>
