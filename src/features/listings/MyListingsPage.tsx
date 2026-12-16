@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { isEmailNotVerified, type Listing, type ListingDraft } from "@/api";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -18,6 +18,9 @@ export function MyListingsPage() {
   const updateListing = useUpdateListing();
   const toast = useToast();
   const [wizard, setWizard] = useState<WizardState>(null);
+  // Read by the async ID check, which must not replace a wizard the member opened while it was waiting.
+  const wizardRef = useRef(wizard);
+  wizardRef.current = wizard;
   const [idNotice, setIdNotice] = useState<UnverifiedIdState | null>(null);
   const [checkingId, setCheckingId] = useState(false);
   /** Where to show the "verify your email" notice: in the wizard (publish, save) or above the list (hide, show). */
@@ -58,6 +61,7 @@ export function MyListingsPage() {
         return;
       }
       idVerification = result.data.idVerification;
+      if (wizardRef.current) return;
     }
     if (idVerification === "verified") openWizard({ mode: "create" });
     else setIdNotice(idVerification);
