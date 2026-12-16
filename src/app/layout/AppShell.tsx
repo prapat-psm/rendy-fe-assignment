@@ -62,10 +62,14 @@ export function AppShell() {
   // skips is the one the panel's own search just made: the draft already holds that search plus anything typed
   // since, and copying the URL back would erase those letters (FE-1). One-shot, so nothing sticks to history.
   const panelNavigationHrefRef = useRef<string | null>(null);
+  // Only the latest search may move the page: an older one that answers late must not show its results. Moving
+  // away (Back, a link) also outdates any search still loading, so it can't pull the visitor back.
+  const latestSearchRef = useRef(0);
   useEffect(() => {
     const fromPanel = panelNavigationHrefRef.current === currentHref;
     panelNavigationHrefRef.current = null;
     if (fromPanel) return;
+    latestSearchRef.current += 1;
     setSearchDraft(draftFromParams(searchParams));
   }, [currentHref, searchParams]);
 
@@ -84,9 +88,6 @@ export function AppShell() {
     searchEntryAddedRef.current = true;
     return true;
   };
-
-  // Only the latest search may move the page: an older one that answers late must not show its results.
-  const latestSearchRef = useRef(0);
 
   const commitSearch = (draft: SearchDraft, options: { close?: boolean } = {}) => {
     if (draftHasErrors(draft)) return false;
