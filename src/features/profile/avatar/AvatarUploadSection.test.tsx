@@ -108,4 +108,18 @@ describe("AvatarUploadSection", () => {
 
     expect(revoke).toHaveBeenCalledWith(create.mock.results[0]?.value);
   });
+
+  it("does not mention a previous photo when the member had none", async () => {
+    const api = createFakeApi({ seed: { user: { avatarUrl: null } } });
+    api.control.failNext("uploadAvatar");
+    const { user } = renderApp({ route: "/account/profile", api });
+    await screen.findByRole("img", { name: "Maya Chen" });
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Your photo didn't upload. Please try again.");
+    expect(alert).not.toHaveTextContent("previous");
+    expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveTextContent("MC");
+  });
 });
