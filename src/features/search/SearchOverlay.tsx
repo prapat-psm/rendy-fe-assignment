@@ -144,10 +144,12 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
             placeholder="Try “tent” or “camera”"
             value={draft.keyword}
             onKeyDown={(event) => {
-              // Enter searches and keeps the panel open, so the results update under it.
+              // Enter searches. The inline panel stays open, so the results update under it. On the mobile sheet Enter
+              // (the keyboard's Search key) is Apply, so the sheet still searches only through Apply.
               if (event.key === "Enter") {
                 event.preventDefault();
                 if (autoSearch) commitNow(draft);
+                else applySearch();
               }
             }}
             onChange={(event) => {

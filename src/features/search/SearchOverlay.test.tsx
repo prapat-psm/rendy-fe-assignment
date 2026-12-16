@@ -131,13 +131,12 @@ describe("SearchOverlay", () => {
       expect(onCommit.mock.calls.map((call) => call[0].keyword)).toEqual(["tent", "tent"]);
     });
 
-    it("the mobile sheet searches only on Apply", () => {
+    it("the mobile sheet does not search while typing, picking dates or moving a slider", () => {
       vi.useFakeTimers();
       onCommit.mockClear();
       render(<Harness presentation="sheet" />);
       const keyword = screen.getByRole("searchbox", { name: "Keyword" });
       fireEvent.change(keyword, { target: { value: "tent" } });
-      fireEvent.keyDown(keyword, { key: "Enter" });
       fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-12-20" } });
       fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-22" } });
       const slider = screen.getByRole("slider", { name: "Maximum price slider" });
@@ -215,6 +214,29 @@ describe("SearchOverlay", () => {
 
       fireEvent.keyUp(slider, { key: "Tab" });
       expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it("Enter on the mobile sheet applies: one search, and the sheet closes", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness presentation="sheet" />);
+      const keyword = screen.getByRole("searchbox", { name: "Keyword" });
+      fireEvent.change(keyword, { target: { value: "tent" } });
+      fireEvent.keyDown(keyword, { key: "Enter" });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit.mock.calls).toEqual([[expect.objectContaining({ keyword: "tent" }), { close: true }]]);
+    });
+
+    it("unmounting during the typing pause sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      const { unmount } = render(<Harness />);
+      fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "tent" } });
+      unmount();
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).not.toHaveBeenCalled();
     });
   });
 });
