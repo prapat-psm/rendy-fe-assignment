@@ -45,6 +45,9 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   // keeps that from re-arming the typing pause.
   const onCommitRef = React.useRef(onCommit);
   onCommitRef.current = onCommit;
+  // Only the inline desktop panel searches by itself. The mobile sheet searches on Apply only: auto-search there
+  // sent double requests.
+  const autoSearch = presentation === "inline";
   const errors = React.useMemo(() => draftErrors(draft), [draft]);
   const minimumPrice = parsePrice(draft.minPriceText) ?? PRICE_FLOOR;
   const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
@@ -65,8 +68,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   /** Searches with the latest draft once typing pauses. Each keystroke restarts the wait. */
   const scheduleTypingSearch = () => {
     cancelTypingSearch();
-    // Mobile only searches on Apply: auto-search there sent double requests.
-    if (presentation !== "inline") return;
+    if (!autoSearch) return;
     typingTimerRef.current = window.setTimeout(() => {
       typingTimerRef.current = null;
       onCommitRef.current(draftRef.current);
@@ -84,7 +86,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const releaseSlider = () => {
     if (!sliderMovedRef.current) return;
     sliderMovedRef.current = false;
-    commitNow(draftRef.current);
+    if (autoSearch) commitNow(draftRef.current);
   };
 
   React.useEffect(() => {
@@ -105,7 +107,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const changeDate = (field: "startDate" | "endDate", value: string) => {
     const nextDraft: SearchDraft = { ...draft, [field]: value || null, datesTouched: true };
     onDraftChange(nextDraft);
-    if (nextDraft.startDate && nextDraft.endDate) commitNow(nextDraft);
+    if (autoSearch && nextDraft.startDate && nextDraft.endDate) commitNow(nextDraft);
   };
 
   const panel = (
@@ -138,7 +140,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               // Enter searches and keeps the panel open, so the results update under it.
               if (event.key === "Enter") {
                 event.preventDefault();
-                commitNow(draft);
+                if (autoSearch) commitNow(draft);
               }
             }}
             onChange={(event) => {

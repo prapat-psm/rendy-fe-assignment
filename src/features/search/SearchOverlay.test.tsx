@@ -116,5 +116,26 @@ describe("SearchOverlay", () => {
       act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS));
       expect(onCommit.mock.calls.map((call) => call[0].keyword)).toEqual(["tent", "tent"]);
     });
+
+    it("the mobile sheet searches only on Apply", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness presentation="sheet" />);
+      const keyword = screen.getByRole("searchbox", { name: "Keyword" });
+      fireEvent.change(keyword, { target: { value: "tent" } });
+      fireEvent.keyDown(keyword, { key: "Enter" });
+      fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-12-20" } });
+      fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-22" } });
+      const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+      fireEvent.change(slider, { target: { value: "100" } });
+      fireEvent.pointerUp(slider);
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+      expect(onCommit).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onCommit.mock.calls).toEqual([
+        [expect.objectContaining({ keyword: "tent", startDate: "2026-12-20", endDate: "2026-12-22", maxPriceText: "100" }), { close: true }],
+      ]);
+    });
   });
 });
