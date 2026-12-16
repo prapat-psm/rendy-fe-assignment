@@ -50,10 +50,15 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
 
   const typingTimerRef = React.useRef<number | null>(null);
-  const cancelTypingSearch = () => {
+  const cancelTypingSearch = React.useCallback(() => {
     if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
     typingTimerRef.current = null;
-  };
+  }, []);
+  // A closed or unmounted panel must not search later.
+  React.useEffect(() => {
+    if (!open) cancelTypingSearch();
+  }, [open, cancelTypingSearch]);
+  React.useEffect(() => cancelTypingSearch, [cancelTypingSearch]);
 
   // Searches start from the visitor's own actions, never from an effect that watches the draft: the draft also
   // changes when the URL does (and URL fields count as "touched"), and that must not send a request.

@@ -87,5 +87,17 @@ describe("SearchOverlay", () => {
       expect(onCommit).toHaveBeenCalledTimes(1);
       expect(onCommit.mock.calls[0][0]).toMatchObject({ maxPriceText: "200" });
     });
+
+    it("closing during the typing pause sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const keyword = screen.getByRole("searchbox", { name: "Keyword" });
+      fireEvent.change(keyword, { target: { value: "tent" } });
+      fireEvent.keyDown(keyword, { key: "Escape" });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).not.toHaveBeenCalled();
+    });
   });
 });
