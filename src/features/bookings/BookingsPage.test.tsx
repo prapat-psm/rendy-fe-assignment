@@ -1,6 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { createFakeApi } from "@/api";
 import { renderApp } from "@/test-utils";
+import { bookingsKeys } from "./hooks";
 
 describe("BookingsPage", () => {
   it("lists the renter's bookings", async () => {
@@ -32,5 +34,41 @@ describe("BookingsPage", () => {
     renderApp({ route: "/bookings/b9?as=renter" });
     expect(await screen.findByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
     expect(screen.queryByText("Stage keyboard 88 keys")).not.toBeInTheDocument();
+  });
+
+  describe("when the open booking is refreshed", () => {
+    async function openTent() {
+      const app = renderApp({ route: "/bookings/b1?as=renter" });
+      const drawer = await screen.findByRole("dialog", { name: "Booking details" });
+      expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
+      return app;
+    }
+
+    async function refreshBooking(app: Awaited<ReturnType<typeof openTent>>) {
+      const before = app.api.control.calls("getBooking").length;
+      await app.queryClient.refetchQueries({ queryKey: bookingsKeys.detail("b1") });
+      await waitFor(() => expect(app.api.control.calls("getBooking").length).toBe(before + 1));
+    }
+
+    it("shows the booking as not available when the refresh returns someone else's booking", async () => {
+      const app = await openTent();
+      const tent = app.api.control.db.bookings.find((item) => item.id === "b1")!;
+      tent.renterId = "someone-else";
+      await refreshBooking(app);
+
+      expect(await screen.findByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
+      expect(screen.queryByText("Omar Haddad")).not.toBeInTheDocument();
+    });
+  });
+
+  it("says the bookings couldn't load when the first load of a booking fails, and tries again", async () => {
+    const api = createFakeApi();
+    api.control.failNext("getBooking");
+    const { user } = renderApp({ route: "/bookings/b1?as=renter", api });
+
+    expect(await screen.findByRole("heading", { name: "Couldn't load bookings" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    const drawer = await screen.findByRole("dialog", { name: "Booking details" });
+    expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
   });
 });
