@@ -74,22 +74,58 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     }
   }, [isOpen, isDialog]);
 
-  // Keys are listened for on the document, so they still work when focus has dropped
-  // to <body> (for example when the focused button became disabled).
+  // Escape, Tab trapping and stray focus. Keys are listened for on the document, so they
+  // still work when focus has dropped to <body> (for example when the focused button
+  // became disabled).
   useEffect(() => {
-    if (!isOpen || !isDialog) return;
+    const container = containerRef.current;
+    if (!isOpen || !isDialog || !container) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== "Escape") return;
-      const onClose = dialogRef.current?.onClose;
-      if (onClose) {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        const onClose = dialogRef.current?.onClose;
+        if (onClose) {
+          event.preventDefault();
+          onClose();
+        }
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = focusableIn(container);
+      if (focusable.length === 0) {
         event.preventDefault();
-        onClose();
+        container.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const inside = active instanceof Node && container.contains(active);
+      if (event.shiftKey && (!inside || active === first || active === container)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    // Focus that lands outside (a click on the page, a script) is pulled back in.
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !container.contains(target)) {
+        (focusableIn(container)[0] ?? container).focus();
       }
     };
 
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
+    };
   }, [isOpen, isDialog]);
 
   if (!isOpen || typeof document === "undefined") {
