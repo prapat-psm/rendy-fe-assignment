@@ -57,4 +57,18 @@ describe("AvatarUploadSection", () => {
     expect(api.control.db.user.avatarUrl).toBe(OLD_PHOTO);
     expect(screen.getByRole("button", { name: "Change photo" })).toBeEnabled();
   });
+
+  it("clears the failure message when the next photo uploads", async () => {
+    const { user, api } = renderApp({ route: "/account/profile" });
+    await screen.findByRole("img", { name: "Maya Chen" });
+    api.control.failNext("uploadAvatar");
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+    await screen.findByRole("alert");
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+
+    await waitFor(() => expect(api.control.db.user.avatarUrl).toMatch(/upload-\d+\.webp$/));
+    await waitFor(() => expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveAttribute("src", api.control.db.user.avatarUrl));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
