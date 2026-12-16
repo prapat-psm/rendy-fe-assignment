@@ -99,3 +99,76 @@ describe("MyListingsPage: checking the ID with the server", () => {
     expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
   });
 });
+
+type User = ReturnType<typeof renderApp>["user"];
+
+const publishFoldingLadder = async (user: User) => {
+  const wizard = screen.getByRole("dialog", { name: "Add a listing" });
+  await user.type(within(wizard).getByRole("textbox", { name: "Title" }), "Folding ladder");
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  await user.type(within(wizard).getByRole("textbox", { name: "Daily price" }), "6");
+  await user.type(within(wizard).getByRole("textbox", { name: "City" }), "Riverton");
+  await user.click(within(wizard).getByRole("button", { name: "Publish listing" }));
+  return wizard;
+};
+
+describe("MyListingsPage: the API refuses an unverified email", () => {
+  const unverifiedEmail = () => createFakeApi({ seed: { user: { emailVerified: false } } });
+
+  it("explains it when publishing, keeps the wizard open, and does not show the generic error", async () => {
+    const api = unverifiedEmail();
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    const wizard = await publishFoldingLadder(user);
+
+    const notice = await within(wizard).findByRole("alert");
+    expect(within(notice).getByRole("heading", { name: "Verify your email to manage listings" })).toBeInTheDocument();
+    expect(within(notice).getByRole("link", { name: "Verify your email" })).toHaveAttribute("href", "/account/verify-email");
+    expect(screen.queryByText("Something went wrong. Please try again.")).not.toBeInTheDocument();
+    expect(api.control.db.listings.some((item) => item.title === "Folding ladder")).toBe(false);
+  });
+
+  it("explains it when saving an edit", async () => {
+    const { user } = renderApp({ route: "/lend", api: unverifiedEmail() });
+    await user.click(await screen.findByRole("button", { name: "Edit Cordless drill" }));
+    const wizard = screen.getByRole("dialog", { name: "Edit listing" });
+    await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+    await user.click(within(wizard).getByRole("button", { name: "Save changes" }));
+
+    expect(await within(wizard).findByRole("link", { name: "Verify your email" })).toHaveAttribute("href", "/account/verify-email");
+    expect(screen.queryByText("Something went wrong. Please try again.")).not.toBeInTheDocument();
+  });
+
+  it("explains it when hiding, and the listing stays listed", async () => {
+    const api = unverifiedEmail();
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Hide Cordless drill" }));
+
+    const notice = await screen.findByRole("alert");
+    expect(within(notice).getByRole("link", { name: "Verify your email" })).toHaveAttribute("href", "/account/verify-email");
+    expect(screen.queryByText("Something went wrong. Please try again.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide Cordless drill" })).toBeInTheDocument();
+    expect(api.control.db.listings.find((item) => item.id === "l-drill")?.listed).toBe(true);
+  });
+
+  it("clears the email notice when the wizard is opened again", async () => {
+    const { user } = renderApp({ route: "/lend", api: unverifiedEmail() });
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    const wizard = await publishFoldingLadder(user);
+    await within(wizard).findByRole("link", { name: "Verify your email" });
+    await user.click(within(wizard).getByRole("button", { name: "Close" }));
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the generic message for other failures", async () => {
+    const { user, api } = renderApp({ route: "/lend" });
+    api.control.failNext("createListing");
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    await publishFoldingLadder(user);
+
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
+  });
+});
