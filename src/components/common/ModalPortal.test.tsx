@@ -1,7 +1,65 @@
+import { useId, useRef, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { ModalPortal } from "./ModalPortal";
+import { describe, expect, it, vi } from "vitest";
+import { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
+
+/** A page with an opener and a dialog that has a title, a description and four buttons. */
+function TestDialog({
+  onClose,
+  options,
+  focusSecond = false,
+}: {
+  onClose?: () => void;
+  options?: Partial<ModalDialogOptions>;
+  focusSecond?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const descriptionId = useId();
+  const secondRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    onClose?.();
+    setOpen(false);
+  };
+  const resolved: ModalDialogOptions = {
+    labelledBy: titleId,
+    describedBy: descriptionId,
+    onClose: close,
+    initialFocusRef: focusSecond ? secondRef : undefined,
+    ...options,
+  };
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <button type="button">Behind</button>
+      <ModalPortal isOpen={open} dialog={resolved}>
+        <h2 id={titleId}>Edit thing</h2>
+        <p id={descriptionId}>Change the thing.</p>
+        <button type="button">First</button>
+        <button type="button" ref={secondRef}>
+          Second
+        </button>
+        <button type="button" disabled>
+          Disabled
+        </button>
+        <button type="button" onClick={close}>
+          Last
+        </button>
+      </ModalPortal>
+    </>
+  );
+}
+
+async function openDialog(props: Parameters<typeof TestDialog>[0] = {}) {
+  const user = userEvent.setup();
+  render(<TestDialog {...props} />);
+  const opener = screen.getByRole("button", { name: "Open" });
+  await user.click(opener);
+  return { user, opener };
+}
 
 describe("ModalPortal", () => {
   // Characterisation tests: the search sheet, SlideOutDrawer and the address delete
@@ -53,4 +111,14 @@ describe("ModalPortal", () => {
       expect(document.body.style.overflow).toBe("");
     });
   });
+
+  describe("with the dialog option", () => {
+    it("is a modal dialog named by its title and described by its text", async () => {
+      await openDialog();
+      const dialog = screen.getByRole("dialog", { name: "Edit thing" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      expect(dialog).toHaveAccessibleDescription("Change the thing.");
+    });
+  });
 });
+
