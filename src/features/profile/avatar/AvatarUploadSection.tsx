@@ -59,8 +59,9 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     setProgress(0);
     try {
       await upload.mutateAsync({ file, onProgress: setProgress });
-    } catch {
+    } catch (error) {
       // Either the upload or saving the profile failed: the old photo is still the saved one.
+      console.error("Avatar upload failed", error);
       setUploadFailed(true);
     } finally {
       setPreviewUrl(null);
