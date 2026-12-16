@@ -48,10 +48,6 @@ export function AppShell() {
   const [searchDraft, setSearchDraft] = useState<SearchDraft>(() => draftFromParams(searchParams));
   const searchDisplay = useMemo(() => describeSearch(searchDraft), [searchDraft]);
 
-  useEffect(() => {
-    setSearchDraft(draftFromParams(searchParams));
-  }, [searchParams]);
-
   // One history entry per search: the first change after the panel opens adds an entry (Back returns to the
   // results before it), later changes while it stays open update that entry.
   const searchEntryAddedRef = useRef(false);
@@ -60,6 +56,21 @@ export function AppShell() {
   const currentHrefRef = useRef(currentHref);
   currentHrefRef.current = currentHref;
   const searchHrefRef = useRef<string | null>(null);
+
+  // The draft follows the URL when the visitor moves (Back/Forward, a link, first load). The one URL change it
+  // skips is the one the panel's own search just made: the draft already holds that search plus anything typed
+  // since, and copying the URL back would erase those letters (FE-1). One-shot, so nothing sticks to history.
+  const panelNavigationHrefRef = useRef<string | null>(null);
+  // Only the latest search may move the page: an older one that answers late must not show its results. Moving
+  // away (Back, a link) also outdates any search still loading, so it can't pull the visitor back.
+  const latestSearchRef = useRef(0);
+  useEffect(() => {
+    const fromPanel = panelNavigationHrefRef.current === currentHref;
+    panelNavigationHrefRef.current = null;
+    if (fromPanel) return;
+    latestSearchRef.current += 1;
+    setSearchDraft(draftFromParams(searchParams));
+  }, [currentHref, searchParams]);
 
   useEffect(() => {
     // The visitor moved somewhere else (Back, a link): the next search starts a new entry.
@@ -71,6 +82,7 @@ export function AppShell() {
     const target = canonicalHref(href);
     if (target === currentHrefRef.current) return false;
     searchHrefRef.current = target;
+    panelNavigationHrefRef.current = target;
     navigate(href, { replace: searchEntryAddedRef.current });
     searchEntryAddedRef.current = true;
     return true;
@@ -78,6 +90,7 @@ export function AppShell() {
 
   const commitSearch = (draft: SearchDraft, options: { close?: boolean } = {}) => {
     if (draftHasErrors(draft)) return false;
+    const searchId = ++latestSearchRef.current;
     const base = isHome ? new URLSearchParams(searchParams) : new URLSearchParams();
     const params = applyDraftToParams(base, draft);
     const query = queryFromParams(params);
@@ -91,13 +104,16 @@ export function AppShell() {
     void queryClient
       .fetchQuery({ ...searchResultsQueryOptions(api, query), staleTime: 0 })
       .catch(() => undefined)
-      .then(() => navigateToSearch(buildHref("/", params)));
+      .then(() => {
+        if (searchId === latestSearchRef.current) navigateToSearch(buildHref("/", params));
+      });
     return true;
   };
 
   const clearSearch = () => {
     const params = isHome ? new URLSearchParams(searchParams) : new URLSearchParams();
     SEARCH_PARAM_KEYS.forEach((key) => params.delete(key));
+    latestSearchRef.current += 1; // a search still loading must not bring back what was cleared
     setSearchDraft(createDefaultDraft());
     navigateToSearch(buildHref("/", params));
   };
