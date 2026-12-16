@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { StrictMode, Suspense, useId, useRef, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -241,6 +241,134 @@ describe("ModalPortal", () => {
       await user.keyboard("{Escape}");
       expect(innerClose).toHaveBeenCalledTimes(1);
       expect(outerClose).not.toHaveBeenCalled();
+    });
+
+    it("returns focus to the opener under StrictMode", async () => {
+      const user = userEvent.setup();
+      render(
+        <StrictMode>
+          <TestDialog />
+        </StrictMode>,
+      );
+      const opener = screen.getByRole("button", { name: "Open" });
+      await user.click(opener);
+      expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(opener).toHaveFocus();
+    });
+
+    it("returns focus to the opener when a child takes focus itself (autoFocus)", async () => {
+      function AutoFocusDialog() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open
+            </button>
+            <ModalPortal isOpen={open} dialog={{ labelledBy: "af", onClose: () => setOpen(false) }}>
+              <h2 id="af">Auto focus</h2>
+              <button type="button">First</button>
+              <input aria-label="Name" autoFocus />
+            </ModalPortal>
+          </>
+        );
+      }
+      const user = userEvent.setup();
+      render(<AutoFocusDialog />);
+      const opener = screen.getByRole("button", { name: "Open" });
+      await user.click(opener);
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(opener).toHaveFocus();
+    });
+
+    it("returns focus to the opener when the opening render was thrown away (Suspense)", async () => {
+      let resolve!: () => void;
+      let suspended = true;
+      const gate = new Promise<void>((done) => {
+        resolve = () => {
+          suspended = false;
+          done();
+        };
+      });
+      function SuspendsOnce() {
+        if (suspended) throw gate;
+        return <button type="button">Loaded</button>;
+      }
+      function SuspenseDialog() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open
+            </button>
+            <button type="button">Elsewhere</button>
+            <Suspense fallback={<p>Loading</p>}>
+              <ModalPortal isOpen={open} dialog={{ labelledBy: "sus", onClose: () => setOpen(false) }}>
+                <h2 id="sus">Suspends</h2>
+                {open ? <SuspendsOnce /> : null}
+              </ModalPortal>
+            </Suspense>
+          </>
+        );
+      }
+      const user = userEvent.setup();
+      render(<SuspenseDialog />);
+      const opener = screen.getByRole("button", { name: "Open" });
+      await user.click(opener);
+      expect(await screen.findByText("Loading")).toBeInTheDocument();
+      // Focus moves elsewhere while the dialog is still loading. It was still opened from "Open".
+      screen.getByRole("button", { name: "Elsewhere" }).focus();
+      resolve();
+      expect(await screen.findByRole("button", { name: "Loaded" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    });
+
+    it("forgets a dialog that unmounts while open, so the next one handles Escape", async () => {
+      const firstClose = vi.fn();
+      const secondClose = vi.fn();
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <>
+          <ModalPortal key="a" isOpen dialog={{ labelledBy: "a", onClose: firstClose }}>
+            <h2 id="a">A</h2>
+            <button type="button">A button</button>
+          </ModalPortal>
+        </>,
+      );
+      rerender(
+        <>
+          <ModalPortal key="b" isOpen dialog={{ labelledBy: "b", onClose: secondClose }}>
+            <h2 id="b">B</h2>
+            <button type="button">B button</button>
+          </ModalPortal>
+        </>,
+      );
+      expect(screen.getByRole("button", { name: "B button" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(secondClose).toHaveBeenCalledTimes(1);
+      expect(firstClose).not.toHaveBeenCalled();
+    });
+
+    it("leaves controls in a disabled fieldset out of the Tab cycle and counts plaintext-only contenteditable", async () => {
+      const user = userEvent.setup();
+      render(
+        <ModalPortal isOpen dialog={{ labelledBy: "fs" }}>
+          <h2 id="fs">Fieldset</h2>
+          <button type="button">Start</button>
+          <fieldset disabled>
+            <input aria-label="Locked" />
+          </fieldset>
+          <div contentEditable="plaintext-only" aria-label="Notes" role="textbox" suppressContentEditableWarning />
+        </ModalPortal>,
+      );
+      expect(screen.getByRole("button", { name: "Start" })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("textbox", { name: "Notes" })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Start" })).toHaveFocus();
     });
   });
 });
