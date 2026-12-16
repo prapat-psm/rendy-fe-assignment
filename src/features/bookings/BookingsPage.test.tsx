@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { createFakeApi } from "@/api";
+import { ApiError, createFakeApi } from "@/api";
 import { renderApp } from "@/test-utils";
 import { bookingsKeys } from "./hooks";
 
@@ -60,6 +60,22 @@ describe("BookingsPage", () => {
       expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
       expect(screen.getByRole("list", { name: "Things you rent" })).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Couldn't load bookings" })).not.toBeInTheDocument();
+    });
+
+    it("shows the booking as not available when the refresh finds it is no longer theirs", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking", new ApiError("FORBIDDEN", "Not a participant", "NOT_A_PARTICIPANT"));
+      await refreshBooking(app);
+
+      expect(await screen.findByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Booking details" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Omar Haddad")).not.toBeInTheDocument();
+
+      // A later failed refresh must not bring the old booking back.
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+      expect(screen.getByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
+      expect(screen.queryByText("Omar Haddad")).not.toBeInTheDocument();
     });
 
     it("shows the booking as not available when the refresh returns someone else's booking", async () => {
