@@ -57,9 +57,13 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
     typingTimerRef.current = null;
   }, []);
+  // Whether a slider moved since its last release (see releaseSlider).
+  const sliderMovedRef = React.useRef(false);
   // A closed or unmounted panel, or one that just became the mobile sheet, must not search later.
   React.useEffect(() => {
     if (!open || !autoSearch) cancelTypingSearch();
+    // A slider moved right before closing never gets its release: forget the move, so it can't search later.
+    if (!open) sliderMovedRef.current = false;
   }, [open, autoSearch, cancelTypingSearch]);
   React.useEffect(() => cancelTypingSearch, [cancelTypingSearch]);
 
@@ -82,7 +86,6 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
 
   // A slider searches when it is released, and only if it moved since the last release: tabbing onto it, or clicking
   // its thumb without moving it, sends nothing.
-  const sliderMovedRef = React.useRef(false);
   const moveSlider = (nextDraft: SearchDraft) => {
     onDraftChange(nextDraft);
     sliderMovedRef.current = true;

@@ -26,6 +26,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
   - One `autoSearch` flag limits everything except Apply to the inline panel. On the mobile sheet, Enter (the keyboard's Search key) runs Apply, so the sheet still searches only through Apply. Prapat confirmed this after the PR review.
   - A slider move is also settled on `pointercancel` and `blur`, so a drag that ends without a `pointerup` on the slider can't leave a search pending for the next Tab.
   - Enter that only confirms an IME composition (Japanese, Chinese) does not search (`isComposing`), found in the AI review.
+  - Closing the panel also forgets a slider move whose release never came (Escape before the arrow key is released), so tabbing past the slider after reopening sends nothing. Found in the AI review.
   - I did not add deduplication to `commitSearch`, so an explicit repeat (Enter, Apply, the same word after Clear) still reaches the server, as the ticket asks.
 - **How FE-1 and FE-2 affect each other:** FE-1's bug (the URL→draft sync overwriting typed text) also fed FE-2, because the overwrite changed the draft and armed the old effect again. Now searches are tied to events, so no draft change that comes from the URL (Back/Forward, a category link, FE-1's sync) can send a request. FE-2 doesn't touch `AppShell`, so FE-1's guards there stay as they are.
 - **Tests added:**
