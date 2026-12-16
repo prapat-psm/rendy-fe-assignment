@@ -48,7 +48,6 @@ export function AppShell() {
   const [searchDraft, setSearchDraft] = useState<SearchDraft>(() => draftFromParams(searchParams));
   const searchDisplay = useMemo(() => describeSearch(searchDraft), [searchDraft]);
 
-
   // One history entry per search: the first change after the panel opens adds an entry (Back returns to the
   // results before it), later changes while it stays open update that entry.
   const searchEntryAddedRef = useRef(false);

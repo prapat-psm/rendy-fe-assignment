@@ -13,7 +13,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
   - an older search answering after a newer one; no flash of results for a word already typed past; Clear while a search loads; an invalid draft (min > max) neither cancels the last valid search nor loses what was typed; a failed older search leaves the field alone; a category link clicked while a search loads is not undone;
   - a navigation that carries the panel entry's history state along still syncs the field;
   - safety net (passing before and after, failing if the sync were just removed): Back/Forward update field and header; a category link resets the field.
-- **Next steps / risks:** Older requests are not cancelled (`LendlotApi` takes no `AbortSignal`); passing React Query's `signal` through would save bandwidth. Back while the panel is open re-syncs the draft and the typing timer may re-send the same search: FE-2's area. If FE-2 restructures `commitSearch`, keep the history state and the "latest search wins" guard.
+- **Next steps / risks:** Older requests are not cancelled (`LendlotApi` takes no `AbortSignal`); passing React Query's `signal` through would save bandwidth. Back while the panel is open re-syncs the draft and the typing timer may re-send the same search: FE-2's area. If FE-2 restructures `commitSearch`, keep the one-shot `panelNavigationHrefRef` skip and the "latest search wins" guard (including the bump on URL changes the panel did not make). If the latest search fails, the page still moves to it and shows the existing "Search isn't working right now" + Try again state; intended.
 
 ## FE-2: Searches sent twice
 
