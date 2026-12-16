@@ -57,10 +57,10 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
     typingTimerRef.current = null;
   }, []);
-  // A closed or unmounted panel must not search later.
+  // A closed or unmounted panel, or one that just became the mobile sheet, must not search later.
   React.useEffect(() => {
-    if (!open) cancelTypingSearch();
-  }, [open, cancelTypingSearch]);
+    if (!open || !autoSearch) cancelTypingSearch();
+  }, [open, autoSearch, cancelTypingSearch]);
   React.useEffect(() => cancelTypingSearch, [cancelTypingSearch]);
 
   // Searches start from the visitor's own actions, never from an effect that watches the draft: the draft also

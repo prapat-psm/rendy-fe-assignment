@@ -253,5 +253,17 @@ describe("SearchOverlay", () => {
       expect(onCommit).toHaveBeenCalledTimes(1);
       expect(onCommit.mock.calls[0][0]).toMatchObject({ keyword: "tent", maxPriceText: "150" });
     });
+
+    it("switching to the mobile sheet during the typing pause sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      const { rerender } = render(<Harness key="search" presentation="inline" />);
+      fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "tent" } });
+      rerender(<Harness key="search" presentation="sheet" />); // the window narrowed below the desktop breakpoint
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).not.toHaveBeenCalled();
+      expect(screen.getByRole("searchbox", { name: "Keyword" })).toHaveValue("tent");
+    });
   });
 });

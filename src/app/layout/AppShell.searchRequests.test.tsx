@@ -157,4 +157,20 @@ describe("AppShell search requests (FE-2)", () => {
 
     expect(searchesSince()).toHaveLength(0);
   });
+
+  it("a slider released outside itself searches once at the release, and Apply after it searches once more", async () => {
+    const { user, searchesSince } = await openApp("/");
+    await openPanel(user);
+    const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "90" } });
+    fireEvent.pointerUp(document.body); // released over the page
+    await settle();
+    expect(searchesSince()).toEqual([expect.objectContaining({ maxPrice: 90 })]);
+
+    // Clicking Apply moves focus off the slider first: that blur must not search the drag again.
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await settle();
+    expect(searchesSince()).toHaveLength(2);
+  });
 });
