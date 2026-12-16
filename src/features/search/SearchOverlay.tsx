@@ -96,6 +96,27 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     if (autoSearch) commitNow(draftRef.current);
   };
 
+  // While a slider is held, a release anywhere on the page ends the drag: the pointerup does not always reach the
+  // slider, and moving it dropped any typed search, so a lost release would search nothing at all.
+  const releaseSliderRef = React.useRef(releaseSlider);
+  releaseSliderRef.current = releaseSlider;
+  const stopWatchingReleaseRef = React.useRef<(() => void) | null>(null);
+  const watchSliderRelease = () => {
+    stopWatchingReleaseRef.current?.();
+    const onRelease = () => {
+      stopWatchingReleaseRef.current?.();
+      releaseSliderRef.current();
+    };
+    window.addEventListener("pointerup", onRelease);
+    window.addEventListener("pointercancel", onRelease);
+    stopWatchingReleaseRef.current = () => {
+      window.removeEventListener("pointerup", onRelease);
+      window.removeEventListener("pointercancel", onRelease);
+      stopWatchingReleaseRef.current = null;
+    };
+  };
+  React.useEffect(() => () => stopWatchingReleaseRef.current?.(), []);
+
   React.useEffect(() => {
     if (open) keywordRef.current?.focus();
   }, [open]);
@@ -228,6 +249,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
                 moveSlider({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
               }}
+              onPointerDown={watchSliderRelease}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
               // A drag can end without a pointerup on the slider (cancelled by scrolling, released outside it). Settle
@@ -246,6 +268,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
                 moveSlider({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
               }}
+              onPointerDown={watchSliderRelease}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
               onPointerCancel={releaseSlider}

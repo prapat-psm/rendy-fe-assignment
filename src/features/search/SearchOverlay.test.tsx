@@ -238,5 +238,20 @@ describe("SearchOverlay", () => {
 
       expect(onCommit).not.toHaveBeenCalled();
     });
+
+    it("typing a keyword, then dragging a slider and releasing outside it, searches once with both", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "tent" } });
+      const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: "150" } });
+      fireEvent.pointerUp(document.body); // released over the page, not the slider; focus stays on it
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ keyword: "tent", maxPriceText: "150" });
+    });
   });
 });
