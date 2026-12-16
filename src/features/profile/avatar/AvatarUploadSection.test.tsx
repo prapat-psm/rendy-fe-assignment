@@ -107,6 +107,10 @@ describe("AvatarUploadSection", () => {
     unmount();
 
     expect(revoke).toHaveBeenCalledWith(create.mock.results[0]?.value);
+    // Let the request finish so it cannot leak into the next test. It still saves the photo, and the late
+    // finally block must not revoke the URL a second time.
+    await waitFor(() => expect(api.control.db.user.avatarUrl).toMatch(/upload-\d+\.webp$/), { timeout: 3000 });
+    expect(revoke).toHaveBeenCalledTimes(1);
   });
 
   it("does not mention a previous photo when the member had none", async () => {
