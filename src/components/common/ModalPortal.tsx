@@ -37,13 +37,20 @@ const FOCUSABLE = [
   "select:not([disabled])",
   "textarea:not([disabled])",
   "iframe",
-  "[contenteditable='true']",
+  "[contenteditable]:not([contenteditable='false'])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+/**
+ * Elements Tab can reach inside the dialog, in DOM order. Known limits: it does not check
+ * CSS visibility (jsdom has no layout), positive tabindex order, or shadow DOM.
+ */
 function focusableIn(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => !element.hasAttribute("hidden") && !element.closest("[aria-hidden='true'], [inert]"),
+    (element) =>
+      !element.hasAttribute("hidden") &&
+      !element.closest("[aria-hidden='true'], [inert]") &&
+      !(element.matches("input, select, textarea, button") && element.closest("fieldset[disabled]")),
   );
 }
 
@@ -130,17 +137,16 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
         container.focus();
         return;
       }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      const inside = active instanceof Node && container.contains(active);
-      if (event.shiftKey && (!inside || active === first || active === container)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || active === last)) {
-        event.preventDefault();
-        first.focus();
-      }
+      // The dialog moves focus itself, so the Tab order is exactly `focusableIn` in every
+      // browser (and in jsdom), not the browser's idea of what is focusable.
+      event.preventDefault();
+      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      const step = event.shiftKey ? -1 : 1;
+      const next =
+        index === -1
+          ? focusable[event.shiftKey ? focusable.length - 1 : 0]
+          : focusable[(index + step + focusable.length) % focusable.length];
+      next.focus();
     };
 
     // Focus that lands outside (a click on the page, a script) is pulled back in.
