@@ -1,5 +1,5 @@
 import { StrictMode, Suspense, useId, useRef, useState } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
@@ -406,13 +406,16 @@ describe("ModalPortal", () => {
           </ModalPortal>
         );
       }
-      const user = userEvent.setup();
       render(<BusyDialog />);
       const save = screen.getByRole("button", { name: "Save" });
-      await user.click(save);
-      // Browsers drop focus to <body> when the focused button becomes disabled; jsdom doesn't.
+      // Browsers drop focus to <body> when the focused button becomes disabled; jsdom keeps it
+      // on the disabled button, so drop it by hand and click without moving focus.
+      save.focus();
       save.blur();
-      expect(document.body).toHaveFocus();
+      fireEvent.click(save);
+      expect(save).toBeDisabled();
+      // Nothing is focusable while busy, so focus waits on the dialog itself, not <body>.
+      expect(screen.getByRole("dialog", { name: "Busy" })).toHaveFocus();
       // The request fails: the dialog re-renders with its buttons enabled again.
       act(() => screen.getByRole("button", { name: "Finish", hidden: true }).click());
       expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();

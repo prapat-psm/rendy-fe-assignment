@@ -20,16 +20,19 @@ export function PayoutsPage() {
   const [adding, setAdding] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<BankAccount | null>(null);
   const [removedOpen, setRemovedOpen] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const confirmRemoval = () => {
     if (!pendingRemoval) return;
+    setRemoveError(null);
     removeAccount.mutate(pendingRemoval.id, {
       onSuccess: () => {
         setPendingRemoval(null);
         setRemovedOpen(true);
       },
-      onError: () => toast.error("We couldn't remove that account. Try again."),
+      // Shown inside the dialog: a toast outside an aria-modal dialog may never be read out.
+      onError: () => setRemoveError("We couldn't remove that account. Try again."),
     });
   };
 
@@ -50,7 +53,11 @@ export function PayoutsPage() {
       ) : (
         <ul className="stack" aria-label="Bank accounts">
           {accounts.data.map((account) => (
-            <BankAccountRow key={account.id} account={account} onRemove={() => setPendingRemoval(account)} />
+            <BankAccountRow key={account.id} account={account} onRemove={() => {
+                setRemoveError(null);
+                setPendingRemoval(account);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -70,6 +77,7 @@ export function PayoutsPage() {
         onClose={() => setPendingRemoval(null)}
         onConfirm={confirmRemoval}
         isRemoving={removeAccount.isPending}
+        error={removeError}
       />
       <BankAccountRemovedModal isOpen={removedOpen} onClose={() => setRemovedOpen(false)} returnFocusRef={addButtonRef} />
     </div>

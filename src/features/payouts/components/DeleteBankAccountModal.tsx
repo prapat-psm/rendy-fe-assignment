@@ -9,9 +9,11 @@ interface DeleteBankAccountModalProps {
   onClose: () => void;
   onConfirm: () => void;
   isRemoving?: boolean;
+  /** Why the last removal failed, shown inside the dialog where screen readers can reach it. */
+  error?: string | null;
 }
 
-export function DeleteBankAccountModal({ isOpen, account, onClose, onConfirm, isRemoving = false }: DeleteBankAccountModalProps) {
+export function DeleteBankAccountModal({ isOpen, account, onClose, onConfirm, isRemoving = false, error = null }: DeleteBankAccountModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -39,6 +41,11 @@ export function DeleteBankAccountModal({ isOpen, account, onClose, onConfirm, is
             Payouts to {account ? `${account.bankName} ending ${account.accountNumberLast4}` : "this account"} will stop. You can add it again
             later.
           </p>
+          {error ? (
+            <p className="field__error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <div className="modal__footer">
             <Button ref={cancelRef} variant="secondary" size="m" onClick={onClose} disabled={isRemoving}>
               Cancel

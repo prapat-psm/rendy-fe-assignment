@@ -4,6 +4,10 @@ import { createPortal } from "react-dom";
 /**
  * Opt-in dialog behaviour for a ModalPortal. Without it the portal only renders
  * its children into document.body (and optionally locks scroll), exactly as before.
+ *
+ * Focus is kept inside the dialog: focus that moves to the page is pulled back. Content
+ * that must take focus outside it (a popover or date picker portalled elsewhere) needs
+ * `data-modal-allow-focus` on its root.
  */
 export interface ModalDialogOptions {
   /** Id of the element (usually the visible heading) that names the dialog. */
@@ -88,6 +92,32 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     };
   }, [isOpen, lockScroll]);
 
+  // Focus can be lost while the dialog is open: browsers drop it to <body> when the focused
+  // button becomes disabled (a loading submit). After each render, bring it back in. If
+  // nothing inside was focusable then, focus is parked on the wrapper and moved on as soon
+  // as something is focusable again (the request finished).
+  const parkedRef = useRef(false);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!isOpen || !isDialog || !container) return;
+    if (openDialogs[openDialogs.length - 1] !== container) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    const parked = parkedRef.current && active === container;
+    if (!lost && !parked) return;
+
+    const focusable = focusableIn(container);
+    const preferred = dialogRef.current?.initialFocusRef?.current;
+    const target = preferred && focusable.includes(preferred) ? preferred : focusable[0];
+    if (target) {
+      parkedRef.current = false;
+      target.focus();
+    } else if (lost) {
+      parkedRef.current = true;
+      container.focus();
+    }
+  });
+
   // An opening render that never committed must not leave its opener behind for the next open.
   useLayoutEffect(() => {
     if (!isOpen) openerRef.current = null;
@@ -160,10 +190,13 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     };
 
     // Focus that lands outside (a click on the page, a script) is pulled back in.
+    // Content rendered outside on purpose (a popover, a date picker) opts out with
+    // `data-modal-allow-focus` on its root.
     const onFocusIn = (event: FocusEvent) => {
       if (!isTopmost()) return;
       const target = event.target;
-      if (target instanceof Node && !container.contains(target)) {
+      const allowed = target instanceof Element && target.closest("[data-modal-allow-focus]") !== null;
+      if (target instanceof Node && !container.contains(target) && !allowed) {
         (focusableIn(container)[0] ?? container).focus();
       }
     };
