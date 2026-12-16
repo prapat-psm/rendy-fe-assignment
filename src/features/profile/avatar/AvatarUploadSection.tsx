@@ -30,7 +30,7 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadAvatar();
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
@@ -47,7 +47,8 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     }
     setValidationError(null);
     // Show the new photo straight away; the upload catches up.
-    setPendingFile(file);
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
     setProgress(0);
     try {
       await upload.mutateAsync({ file, onProgress: setProgress });
@@ -55,11 +56,12 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
       // Either the upload or saving the profile failed: the old photo is still the saved one.
       setUploadFailed(true);
     } finally {
-      setPendingFile(null);
+      setPreviewUrl(null);
+      URL.revokeObjectURL(url);
     }
   };
 
-  const shownUrl = pendingFile ? URL.createObjectURL(pendingFile) : avatarUrl;
+  const shownUrl = previewUrl ?? avatarUrl;
 
   return (
     <section className="card avatar-section" aria-labelledby={`${inputId}-heading`}>
