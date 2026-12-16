@@ -86,7 +86,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const moveSlider = (nextDraft: SearchDraft) => {
     onDraftChange(nextDraft);
     sliderMovedRef.current = true;
-    // A typed price may have left a search waiting; the release sends this one instead.
+    // Drop any typed search still waiting (keyword or price): the release sends the whole draft, typed text included.
     cancelTypingSearch();
   };
   const releaseSlider = () => {

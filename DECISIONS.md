@@ -21,7 +21,7 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
   - The keyword and price fields start the typing pause from `onChange`.
   - Enter, Apply, both dates and slider release go through `commitNow`, which cancels any search that is still waiting first.
   - A slider searches on release only if it moved, and moving it drops a pending typed-price search.
-  - Clear, closing the panel and unmounting it cancel a pending search.
+  - Clear, closing the panel, unmounting it and switching to the mobile sheet cancel a pending search. This is on purpose: text typed less than 400 ms before Escape or close is not searched, because closing is not a search action. The text stays in the draft and is searched on the next search action.
   - `onCommit` is read through a ref.
   - One `autoSearch` flag limits everything except Apply to the inline panel. On the mobile sheet, Enter (the keyboard's Search key) runs Apply, so the sheet still searches only through Apply. Prapat confirmed this after the PR review.
   - A slider move is also settled on `pointercancel` and `blur`, so a drag that ends without a `pointerup` on the slider can't leave a search pending for the next Tab.
