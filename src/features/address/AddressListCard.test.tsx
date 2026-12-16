@@ -51,7 +51,7 @@ describe("AddressListCard: a failed refresh never undoes a saved change", () => 
     api.control.failNext("listAddresses");
     await user.click(screen.getByRole("button", { name: "Delete address" }));
     expect(await screen.findByText("Address deleted")).toBeInTheDocument();
-    expect(screen.queryByText("We couldn't delete this address")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Studio")).not.toBeInTheDocument();
     expect(screen.getByText("1 saved address")).toBeInTheDocument();
     expect(api.control.db.addresses.map((item) => item.id)).toEqual(["a-home"]);
