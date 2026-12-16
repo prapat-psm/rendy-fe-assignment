@@ -74,4 +74,15 @@ describe("AppShell search requests (FE-2)", () => {
     expect(searchesSince()).toHaveLength(0);
     expect(submittedEvents(api)).toHaveLength(0);
   });
+
+  it("tabbing onto a slider or clicking it without moving it sends nothing", async () => {
+    const { user, searchesSince } = await openApp("/?q=tent");
+    await openPanel(user);
+    const slider = screen.getByRole("slider", { name: "Minimum price slider" });
+    fireEvent.keyUp(slider, { key: "Tab" });
+    fireEvent.pointerUp(slider);
+    await settle();
+
+    expect(searchesSince()).toHaveLength(0);
+  });
 });

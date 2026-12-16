@@ -73,6 +73,15 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     return onCommitRef.current(nextDraft, options);
   };
 
+  // A slider searches when it is released, and only if it moved since the last release: tabbing onto it, or clicking
+  // its thumb without moving it, sends nothing.
+  const sliderMovedRef = React.useRef(false);
+  const releaseSlider = () => {
+    if (!sliderMovedRef.current) return;
+    sliderMovedRef.current = false;
+    commitNow(draftRef.current);
+  };
+
   React.useEffect(() => {
     if (open) keywordRef.current?.focus();
   }, [open]);
@@ -200,9 +209,10 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               onChange={(event) => {
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
                 onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
+                sliderMovedRef.current = true;
               }}
-              onPointerUp={() => commitNow(draftRef.current)}
-              onKeyUp={() => commitNow(draftRef.current)}
+              onPointerUp={releaseSlider}
+              onKeyUp={releaseSlider}
             />
             <input
               type="range"
@@ -214,9 +224,10 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               onChange={(event) => {
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
                 onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
+                sliderMovedRef.current = true;
               }}
-              onPointerUp={() => commitNow(draftRef.current)}
-              onKeyUp={() => commitNow(draftRef.current)}
+              onPointerUp={releaseSlider}
+              onKeyUp={releaseSlider}
             />
           </div>
         </fieldset>
