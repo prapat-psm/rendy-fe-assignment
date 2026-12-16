@@ -1,0 +1,36 @@
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { renderApp } from "@/test-utils";
+
+describe("BookingsPage", () => {
+  it("lists the renter's bookings", async () => {
+    renderApp({ route: "/bookings?as=renter" });
+    const list = await screen.findByRole("list", { name: "Things you rent" });
+    expect(within(list).getByRole("link", { name: "Lakeside 4-person tent" })).toBeInTheDocument();
+    expect(within(list).getByRole("link", { name: "Mirrorless camera kit" })).toBeInTheDocument();
+  });
+
+  it("opens a booking in the drawer over the list", async () => {
+    const { user, router } = renderApp({ route: "/bookings?as=renter" });
+    await user.click(await screen.findByRole("link", { name: "Lakeside 4-person tent" }));
+    const drawer = await screen.findByRole("dialog", { name: "Booking details" });
+    expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/bookings/b1");
+
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Booking details" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Things you rent" })).toBeInTheDocument();
+  });
+
+  it("puts the person's side in the URL when a link has none", async () => {
+    const { router } = renderApp({ route: "/bookings/b3" });
+    expect(await screen.findByRole("dialog", { name: "Booking details" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?as=lender");
+  });
+
+  it("shows someone else's booking as not available", async () => {
+    renderApp({ route: "/bookings/b9?as=renter" });
+    expect(await screen.findByRole("heading", { name: "This page isn't available" })).toBeInTheDocument();
+    expect(screen.queryByText("Stage keyboard 88 keys")).not.toBeInTheDocument();
+  });
+});

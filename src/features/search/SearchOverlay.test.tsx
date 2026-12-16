@@ -1,0 +1,73 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { SEARCH_TYPING_DELAY_MS, SearchOverlay } from "./SearchOverlay";
+import { createDefaultDraft, draftHasErrors, type SearchDraft } from "./searchDraft";
+
+const onCommit = vi.fn((draft: SearchDraft) => !draftHasErrors(draft));
+
+function Harness({ presentation = "inline" as const, initial = createDefaultDraft() }: { presentation?: "inline" | "sheet"; initial?: SearchDraft }) {
+  const [draft, setDraft] = useState(initial);
+  const [open, setOpen] = useState(true);
+  return (
+    <SearchOverlay
+      open={open}
+      draft={draft}
+      onDraftChange={setDraft}
+      onCommit={onCommit}
+      onClear={() => setDraft(createDefaultDraft())}
+      onClose={() => setOpen(false)}
+      presentation={presentation}
+    />
+  );
+}
+
+describe("SearchOverlay", () => {
+  it("focuses the keyword field when it opens", () => {
+    render(<Harness />);
+    expect(screen.getByRole("searchbox", { name: "Keyword" })).toHaveFocus();
+  });
+
+  it("searches once typing pauses, and stays open", () => {
+    vi.useFakeTimers();
+    onCommit.mockClear();
+    render(<Harness />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "lens" } });
+    act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS - 1));
+    expect(onCommit).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls[0][0]).toMatchObject({ keyword: "lens" });
+    expect(screen.getByRole("dialog", { name: "Search and filters" })).toBeInTheDocument();
+  });
+
+  it("does not search while typing on the mobile sheet", () => {
+    vi.useFakeTimers();
+    onCommit.mockClear();
+    render(<Harness presentation="sheet" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "lens" } });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("Apply sends the search and closes", () => {
+    onCommit.mockClear();
+    render(<Harness presentation="sheet" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Keyword" }), { target: { value: "tent" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onCommit.mock.lastCall).toEqual([expect.objectContaining({ keyword: "tent" }), { close: true }]);
+  });
+
+  it("shows price errors", () => {
+    render(<Harness presentation="sheet" />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Minimum price" }), { target: { value: "80" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Maximum price" }), { target: { value: "20" } });
+    expect(screen.getByText("Maximum must be at least the minimum")).toBeInTheDocument();
+  });
+
+  it("closes on Escape", () => {
+    render(<Harness />);
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Keyword" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Search and filters" })).not.toBeInTheDocument();
+  });
+});

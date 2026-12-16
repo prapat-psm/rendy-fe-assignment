@@ -1,0 +1,101 @@
+import { useState } from "react";
+import type { Listing, ListingDraft } from "@/api";
+import { Button } from "@/components/common/Button";
+import { EmptyState } from "@/components/common/EmptyState";
+import { useToast } from "@/components/common/Toast";
+import { formatPerDay } from "@/lib/format";
+import { ListingWizard } from "./ListingWizard";
+import { useCreateListing, useMyListings, useUpdateListing } from "./hooks";
+
+type WizardState = { mode: "create" } | { mode: "edit"; listing: Listing } | null;
+
+export function MyListingsPage() {
+  const listings = useMyListings();
+  const createListing = useCreateListing();
+  const updateListing = useUpdateListing();
+  const toast = useToast();
+  const [wizard, setWizard] = useState<WizardState>(null);
+
+  const showGenericError = () => toast.error("Something went wrong. Please try again.");
+
+  const submitWizard = (draft: ListingDraft) => {
+    if (wizard?.mode === "edit") {
+      updateListing.mutate(
+        { id: wizard.listing.id, patch: draft },
+        {
+          onSuccess: () => {
+            setWizard(null);
+            toast.success("Changes saved");
+          },
+          onError: showGenericError,
+        },
+      );
+      return;
+    }
+    createListing.mutate(draft, {
+      onSuccess: () => {
+        setWizard(null);
+        toast.success("Your listing is live");
+      },
+      onError: showGenericError,
+    });
+  };
+
+  const toggleListed = (listing: Listing) => {
+    updateListing.mutate(
+      { id: listing.id, patch: { listed: !listing.listed } },
+      {
+        onSuccess: () => toast.success(listing.listed ? "Hidden from search" : "Back in search"),
+        onError: showGenericError,
+      },
+    );
+  };
+
+  return (
+    <div className="page">
+      <div className="page__header">
+        <h1>My listings</h1>
+        <Button onClick={() => setWizard({ mode: "create" })}>Add listing</Button>
+      </div>
+
+      {listings.isPending ? (
+        <p className="muted">Loading your listings…</p>
+      ) : listings.isError ? (
+        <EmptyState title="Your listings didn't load" announce action={<Button onClick={() => void listings.refetch()}>Try again</Button>} />
+      ) : listings.data.length === 0 ? (
+        <EmptyState title="You haven't listed anything yet" description="Earn from the things you rarely use." />
+      ) : (
+        <ul className="stack" aria-label="Your listings">
+          {listings.data.map((listing) => (
+            <li key={listing.id} className="card row my-listing">
+              <div className="my-listing__main">
+                <p className="my-listing__title">{listing.title}</p>
+                <p className="muted">{formatPerDay(listing.dailyPrice)} · {listing.city}</p>
+              </div>
+              <span className="status-pill">{listing.listed ? "Listed" : "Hidden"}</span>
+              <Button variant="ghost" aria-label={`Edit ${listing.title}`} onClick={() => setWizard({ mode: "edit", listing })}>
+                Edit
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={`${listing.listed ? "Hide" : "Show"} ${listing.title}`}
+                onClick={() => toggleListed(listing)}
+                disabled={updateListing.isPending}
+              >
+                {listing.listed ? "Hide" : "Show"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ListingWizard
+        isOpen={wizard !== null}
+        listing={wizard?.mode === "edit" ? wizard.listing : null}
+        onClose={() => setWizard(null)}
+        onSubmit={submitWizard}
+        submitting={createListing.isPending || updateListing.isPending}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,230 @@
+import React from "react";
+import { Button } from "@/components/common/Button";
+import { ModalPortal } from "@/components/common/ModalPortal";
+import { cn } from "@/lib/cn";
+import {
+  PRICE_CEILING,
+  PRICE_FLOOR,
+  draftErrors,
+  formatPrice,
+  parsePrice,
+  type SearchDraft,
+} from "./searchDraft";
+import "./SearchOverlay.css";
+
+/** Typing in the keyword or price fields searches after this pause. */
+export const SEARCH_TYPING_DELAY_MS = 400;
+
+export type SearchCommitOptions = { close?: boolean };
+
+export interface SearchOverlayProps {
+  open: boolean;
+  draft: SearchDraft;
+  onDraftChange: (draft: SearchDraft) => void;
+  /** Sends the search. Returns false when the draft is invalid and nothing was sent. */
+  onCommit: (draft: SearchDraft, options?: SearchCommitOptions) => boolean;
+  onClear: () => void;
+  onClose: () => void;
+  /** `inline` sits under the header on desktop; `sheet` covers the screen on mobile. */
+  presentation?: "inline" | "sheet";
+}
+
+export const SearchOverlay: React.FC<SearchOverlayProps> = ({
+  open,
+  draft,
+  onDraftChange,
+  onCommit,
+  onClear,
+  onClose,
+  presentation = "inline",
+}) => {
+  const keywordRef = React.useRef<HTMLInputElement>(null);
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const errors = React.useMemo(() => draftErrors(draft), [draft]);
+  const minimumPrice = parsePrice(draft.minPriceText) ?? PRICE_FLOOR;
+  const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
+
+  React.useEffect(() => {
+    // On desktop, search once typing pauses.
+    // Mobile only searches on Apply: auto-search there sent double requests.
+    if (!open || presentation !== "inline") return;
+    const hasTypedChange = draft.keywordTouched || draft.minPriceTouched || draft.maxPriceTouched;
+    if (!hasTypedChange) return;
+
+    const timeoutId = window.setTimeout(() => {
+      onCommit(draftRef.current);
+    }, SEARCH_TYPING_DELAY_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [
+    draft.keyword,
+    draft.keywordTouched,
+    draft.minPriceText,
+    draft.minPriceTouched,
+    draft.maxPriceText,
+    draft.maxPriceTouched,
+    onCommit,
+    open,
+    presentation,
+  ]);
+
+  React.useEffect(() => {
+    if (open) keywordRef.current?.focus();
+  }, [open]);
+
+  if (!open) return null;
+
+  const clearFilters = () => {
+    onClear();
+    keywordRef.current?.focus();
+  };
+
+  const applySearch = () => onCommit(draft, { close: true });
+
+  const changeDate = (field: "startDate" | "endDate", value: string) => {
+    const nextDraft: SearchDraft = { ...draft, [field]: value || null, datesTouched: true };
+    onDraftChange(nextDraft);
+    if (nextDraft.startDate && nextDraft.endDate) onCommit(nextDraft);
+  };
+
+  const panel = (
+    <div
+      className={cn("search-overlay", `search-overlay--${presentation}`)}
+      role="dialog"
+      aria-label="Search and filters"
+      aria-modal={presentation === "sheet" ? true : undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <div className="search-overlay__top">
+        <h2 className="search-overlay__title">Search</h2>
+        <button type="button" className="icon-button" aria-label="Close search" onClick={onClose}>
+          ×
+        </button>
+      </div>
+
+      <form role="search" className="search-overlay__form" onSubmit={(event) => event.preventDefault()}>
+        <label className="field">
+          <span className="field__label">Keyword</span>
+          <input
+            ref={keywordRef}
+            type="search"
+            className="field__input"
+            placeholder="Try “tent” or “camera”"
+            value={draft.keyword}
+            onKeyDown={(event) => {
+              // Enter searches and keeps the panel open, so the results update under it.
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onCommit(draft);
+              }
+            }}
+            onChange={(event) => {
+              onDraftChange({ ...draft, keyword: event.target.value, keywordTouched: true });
+            }}
+          />
+        </label>
+
+        <fieldset className="search-overlay__group">
+          <legend className="field__label">Dates</legend>
+          <div className="row">
+            <label className="field">
+              <span className="field__label">Start date</span>
+              <input
+                type="date"
+                className="field__input"
+                value={draft.startDate ?? ""}
+                onChange={(event) => changeDate("startDate", event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">End date</span>
+              <input
+                type="date"
+                className="field__input"
+                value={draft.endDate ?? ""}
+                onChange={(event) => changeDate("endDate", event.target.value)}
+              />
+            </label>
+          </div>
+          {errors.dates ? <p className="field__error">{errors.dates}</p> : null}
+        </fieldset>
+
+        <fieldset className="search-overlay__group">
+          <legend className="field__label">Price per day</legend>
+          <div className="row">
+            <label className="field">
+              <span className="field__label">Minimum price</span>
+              <input
+                className="field__input"
+                inputMode="numeric"
+                value={draft.minPriceText}
+                aria-invalid={errors.minPrice ? true : undefined}
+                onChange={(event) => {
+                  onDraftChange({ ...draft, minPriceText: event.target.value.replace(/[^0-9,]/g, ""), minPriceTouched: true });
+                }}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Maximum price</span>
+              <input
+                className="field__input"
+                inputMode="numeric"
+                value={draft.maxPriceText}
+                aria-invalid={errors.maxPrice ? true : undefined}
+                onChange={(event) => {
+                  onDraftChange({ ...draft, maxPriceText: event.target.value.replace(/[^0-9,]/g, ""), maxPriceTouched: true });
+                }}
+              />
+            </label>
+          </div>
+          {errors.minPrice ? <p className="field__error">{errors.minPrice}</p> : null}
+          {errors.maxPrice ? <p className="field__error">{errors.maxPrice}</p> : null}
+          <div className="search-overlay__sliders">
+            <input
+              type="range"
+              min={PRICE_FLOOR}
+              max={PRICE_CEILING}
+              step={5}
+              value={minimumPrice}
+              aria-label="Minimum price slider"
+              onChange={(event) => {
+                const nextPrice = Math.min(Number(event.target.value), maximumPrice);
+                onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
+              }}
+              onPointerUp={() => onCommit(draftRef.current)}
+              onKeyUp={() => onCommit(draftRef.current)}
+            />
+            <input
+              type="range"
+              min={PRICE_FLOOR}
+              max={PRICE_CEILING}
+              step={5}
+              value={maximumPrice}
+              aria-label="Maximum price slider"
+              onChange={(event) => {
+                const nextPrice = Math.max(Number(event.target.value), minimumPrice);
+                onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
+              }}
+              onPointerUp={() => onCommit(draftRef.current)}
+              onKeyUp={() => onCommit(draftRef.current)}
+            />
+          </div>
+        </fieldset>
+      </form>
+
+      <div className="search-overlay__footer">
+        <Button variant="ghost" onClick={clearFilters}>
+          Clear
+        </Button>
+        <Button onClick={applySearch}>Apply</Button>
+      </div>
+    </div>
+  );
+
+  if (presentation === "sheet") {
+    return <ModalPortal isOpen>{<div className="search-overlay-sheet">{panel}</div>}</ModalPortal>;
+  }
+  return panel;
+};

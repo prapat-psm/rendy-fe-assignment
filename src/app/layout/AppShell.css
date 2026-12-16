@@ -1,0 +1,20 @@
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.app-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: var(--color-surface); box-shadow: var(--shadow-1); }
+.app-header__logo { font-weight: 800; font-size: 20px; text-decoration: none; color: var(--color-brand); }
+.app-header__search { position: relative; flex: 1; display: flex; justify-content: center; }
+.app-main { flex: 1; }
+.app-footer { padding: 24px; text-align: center; font-size: 13px; }
+
+.search-trigger { display: flex; align-items: center; gap: 12px; width: min(420px, 100%); padding: 8px 16px; border: 1px solid var(--color-stroke); border-radius: 999px; background: var(--color-surface); cursor: pointer; text-align: left; font: inherit; }
+.search-trigger[aria-expanded="true"] { border-color: var(--color-focus); }
+.search-trigger__text { display: flex; flex-direction: column; min-width: 0; }
+.search-trigger__title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-trigger__description { font-size: 12px; color: var(--color-text-muted); }
+
+.account-nav { display: flex; gap: 16px; }
+.account-nav__link { text-decoration: none; color: var(--color-text-muted); font-weight: 600; font-size: 14px; }
+.account-nav__link.active { color: var(--color-brand); }
+
+@media (max-width: 743px) {
+  .account-nav { display: none; }
+}

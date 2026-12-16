@@ -1,0 +1,10 @@
+.bank-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bank-row__name { margin: 0; font-weight: 700; }
+.modal--centered { align-items: center; text-align: center; }
+.modal__icon { font-size: 32px; color: var(--color-brand); }
+
+/* The delete modal's own buttons (predate the shared Button variants). */
+.modal-btn { display: flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
+.modal-btn:hover { opacity: 0.9; }
+.modal-btn--secondary { flex: 1; background: #e3e8e6; color: var(--color-text); }
+.modal-btn--danger { flex: 1.2; background: var(--color-danger); color: #fff; }
