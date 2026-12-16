@@ -3,7 +3,9 @@ import type { Listing, ListingDraft } from "@/api";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useToast } from "@/components/common/Toast";
+import { useProfile } from "@/features/profile/useProfile";
 import { formatPerDay } from "@/lib/format";
+import { IdVerificationNotice, type UnverifiedIdState } from "./LendingNotices";
 import { ListingWizard } from "./ListingWizard";
 import { useCreateListing, useMyListings, useUpdateListing } from "./hooks";
 
@@ -11,12 +13,25 @@ type WizardState = { mode: "create" } | { mode: "edit"; listing: Listing } | nul
 
 export function MyListingsPage() {
   const listings = useMyListings();
+  const profile = useProfile();
   const createListing = useCreateListing();
   const updateListing = useUpdateListing();
   const toast = useToast();
   const [wizard, setWizard] = useState<WizardState>(null);
+  const [idNotice, setIdNotice] = useState<UnverifiedIdState | null>(null);
 
   const showGenericError = () => toast.error("Something went wrong. Please try again.");
+
+  // Lending rule for now: the wizard needs a verified ID. The API separately needs a verified email.
+  const requestAddListing = () => {
+    const idVerification = profile.data?.idVerification;
+    if (idVerification === "verified") {
+      setIdNotice(null);
+      setWizard({ mode: "create" });
+    } else if (idVerification) {
+      setIdNotice(idVerification);
+    }
+  };
 
   const submitWizard = (draft: ListingDraft) => {
     if (wizard?.mode === "edit") {
@@ -55,8 +70,10 @@ export function MyListingsPage() {
     <div className="page">
       <div className="page__header">
         <h1>My listings</h1>
-        <Button onClick={() => setWizard({ mode: "create" })}>Add listing</Button>
+        <Button onClick={requestAddListing}>Add listing</Button>
       </div>
+
+      {idNotice ? <IdVerificationNotice state={idNotice} /> : null}
 
       {listings.isPending ? (
         <p className="muted">Loading your listings…</p>
