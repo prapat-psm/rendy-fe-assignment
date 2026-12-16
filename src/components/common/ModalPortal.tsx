@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -26,7 +26,31 @@ interface ModalPortalProps {
   dialog?: ModalDialogOptions;
 }
 
+const FOCUSABLE = [
+  "a[href]",
+  "area[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "iframe",
+  "[contenteditable='true']",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+function focusableIn(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) => !element.hasAttribute("hidden") && !element.closest("[aria-hidden='true'], [inert]"),
+  );
+}
+
 export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: ModalPortalProps) {
+  const isDialog = dialog !== undefined;
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Latest options, read from listeners without re-running the effects.
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
+
   useEffect(() => {
     if (!isOpen || !lockScroll) {
       return;
@@ -40,6 +64,34 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     };
   }, [isOpen, lockScroll]);
 
+  // Move focus in on open.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!isOpen || !isDialog || !container) return;
+    if (!container.contains(document.activeElement)) {
+      const target = dialogRef.current?.initialFocusRef?.current ?? focusableIn(container)[0] ?? container;
+      target.focus();
+    }
+  }, [isOpen, isDialog]);
+
+  // Keys are listened for on the document, so they still work when focus has dropped
+  // to <body> (for example when the focused button became disabled).
+  useEffect(() => {
+    if (!isOpen || !isDialog) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== "Escape") return;
+      const onClose = dialogRef.current?.onClose;
+      if (onClose) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isDialog]);
+
   if (!isOpen || typeof document === "undefined") {
     return null;
   }
@@ -49,7 +101,15 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
   }
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby={dialog.labelledBy} aria-describedby={dialog.describedBy}>
+    <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={dialog.labelledBy}
+      aria-describedby={dialog.describedBy}
+      tabIndex={-1}
+      className="modal-portal-dialog"
+    >
       {children}
     </div>,
     document.body,
