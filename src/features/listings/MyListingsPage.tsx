@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { Listing, ListingDraft } from "@/api";
+import { isEmailNotVerified, type Listing, type ListingDraft } from "@/api";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useToast } from "@/components/common/Toast";
 import { useProfile } from "@/features/profile/useProfile";
 import { formatPerDay } from "@/lib/format";
-import { IdVerificationNotice, type UnverifiedIdState } from "./LendingNotices";
+import { EmailVerificationNotice, IdVerificationNotice, type UnverifiedIdState } from "./LendingNotices";
 import { ListingWizard } from "./ListingWizard";
 import { useCreateListing, useMyListings, useUpdateListing } from "./hooks";
 
@@ -20,8 +20,26 @@ export function MyListingsPage() {
   const [wizard, setWizard] = useState<WizardState>(null);
   const [idNotice, setIdNotice] = useState<UnverifiedIdState | null>(null);
   const [checkingId, setCheckingId] = useState(false);
+  /** Where to show the "verify your email" notice: in the wizard (publish, save) or above the list (hide, show). */
+  const [emailBlocked, setEmailBlocked] = useState<"wizard" | "list" | null>(null);
 
   const showGenericError = () => toast.error("Something went wrong. Please try again.");
+
+  const failedIn = (where: "wizard" | "list") => (error: unknown) => {
+    if (isEmailNotVerified(error)) setEmailBlocked(where);
+    else showGenericError();
+  };
+
+  const openWizard = (next: Exclude<WizardState, null>) => {
+    setIdNotice(null);
+    setEmailBlocked(null);
+    setWizard(next);
+  };
+
+  const closeWizard = () => {
+    setWizard(null);
+    setEmailBlocked(null);
+  };
 
   // Lending rule for now: the wizard needs a verified ID. The API separately needs a verified email.
   // A verified answer from the cache opens the wizard at once. Anything else (including no answer yet) is
@@ -29,6 +47,7 @@ export function MyListingsPage() {
   // stale profile. If the check fails we keep the wizard closed rather than guess.
   const requestAddListing = async () => {
     setIdNotice(null);
+    setEmailBlocked(null);
     let idVerification = profile.data?.idVerification;
     if (idVerification !== "verified") {
       setCheckingId(true);
@@ -40,39 +59,41 @@ export function MyListingsPage() {
       }
       idVerification = result.data.idVerification;
     }
-    if (idVerification === "verified") setWizard({ mode: "create" });
+    if (idVerification === "verified") openWizard({ mode: "create" });
     else setIdNotice(idVerification);
   };
 
   const submitWizard = (draft: ListingDraft) => {
+    setEmailBlocked(null);
     if (wizard?.mode === "edit") {
       updateListing.mutate(
         { id: wizard.listing.id, patch: draft },
         {
           onSuccess: () => {
-            setWizard(null);
+            closeWizard();
             toast.success("Changes saved");
           },
-          onError: showGenericError,
+          onError: failedIn("wizard"),
         },
       );
       return;
     }
     createListing.mutate(draft, {
       onSuccess: () => {
-        setWizard(null);
+        closeWizard();
         toast.success("Your listing is live");
       },
-      onError: showGenericError,
+      onError: failedIn("wizard"),
     });
   };
 
   const toggleListed = (listing: Listing) => {
+    setEmailBlocked(null);
     updateListing.mutate(
       { id: listing.id, patch: { listed: !listing.listed } },
       {
         onSuccess: () => toast.success(listing.listed ? "Hidden from search" : "Back in search"),
-        onError: showGenericError,
+        onError: failedIn("list"),
       },
     );
   };
@@ -87,6 +108,7 @@ export function MyListingsPage() {
       </div>
 
       {idNotice ? <IdVerificationNotice state={idNotice} /> : null}
+      {emailBlocked === "list" ? <EmailVerificationNotice /> : null}
 
       {listings.isPending ? (
         <p className="muted">Loading your listings…</p>
@@ -103,7 +125,7 @@ export function MyListingsPage() {
                 <p className="muted">{formatPerDay(listing.dailyPrice)} · {listing.city}</p>
               </div>
               <span className="status-pill">{listing.listed ? "Listed" : "Hidden"}</span>
-              <Button variant="ghost" aria-label={`Edit ${listing.title}`} onClick={() => setWizard({ mode: "edit", listing })}>
+              <Button variant="ghost" aria-label={`Edit ${listing.title}`} onClick={() => openWizard({ mode: "edit", listing })}>
                 Edit
               </Button>
               <Button
@@ -122,9 +144,10 @@ export function MyListingsPage() {
       <ListingWizard
         isOpen={wizard !== null}
         listing={wizard?.mode === "edit" ? wizard.listing : null}
-        onClose={() => setWizard(null)}
+        onClose={closeWizard}
         onSubmit={submitWizard}
         submitting={createListing.isPending || updateListing.isPending}
+        error={emailBlocked === "wizard" ? <EmailVerificationNotice /> : null}
       />
     </div>
   );

@@ -34,3 +34,20 @@ export function IdVerificationNotice({ state }: { state: UnverifiedIdState }) {
     </section>
   );
 }
+
+/**
+ * Shown when the catalog refuses a listing change with EMAIL_NOT_VERIFIED. It names the email on purpose:
+ * a member whose ID is verified gets this far, and must not be told about their ID again.
+ */
+export function EmailVerificationNotice() {
+  const titleId = useId();
+  return (
+    <section className="banner stack lending-notice" role="alert" aria-labelledby={titleId}>
+      <h2 id={titleId} className="lending-notice__title">
+        Verify your email to manage listings
+      </h2>
+      <p>We need to confirm your email address before you can publish, edit or hide listings.</p>
+      <Link to="/account/verify-email">Verify your email</Link>
+    </section>
+  );
+}
