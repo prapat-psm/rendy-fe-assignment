@@ -5,6 +5,7 @@ import "./AvatarUploadSection.css";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const UPLOAD_FAILED_MESSAGE = "Your photo didn't upload, so we kept your previous one. Please try again.";
 
 export interface AvatarUploadSectionProps {
   avatarUrl: string | null;
@@ -32,6 +33,7 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [uploadFailed, setUploadFailed] = useState(false);
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -48,8 +50,12 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     setProgress(0);
     try {
       await upload.mutateAsync({ file, onProgress: setProgress });
+    } catch {
+      // Either the upload or saving the profile failed: the old photo is still the saved one.
+      setUploadFailed(true);
+    } finally {
       setPendingFile(null);
-    } catch {}
+    }
   };
 
   const shownUrl = pendingFile ? URL.createObjectURL(pendingFile) : avatarUrl;
@@ -94,9 +100,9 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
             onChange={(event) => void handleFileChange(event)}
           />
           <p className="field__hint">JPEG, PNG or WebP, up to 5 MB.</p>
-          {validationError ? (
+          {validationError || uploadFailed ? (
             <p className="field__error" role="alert">
-              {validationError}
+              {validationError ?? UPLOAD_FAILED_MESSAGE}
             </p>
           ) : null}
         </div>
