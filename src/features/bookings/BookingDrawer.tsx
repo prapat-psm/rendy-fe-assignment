@@ -7,11 +7,24 @@ interface BookingDrawerProps {
   booking: Booking | undefined;
   role: BookingRole;
   onClose: () => void;
+  /** The last refresh failed: the details shown are the last ones that loaded. */
+  refreshFailed?: boolean;
+  onRetry?: () => void;
 }
 
-export function BookingDrawer({ booking, role, onClose }: BookingDrawerProps) {
+export function BookingDrawer({ booking, role, onClose, refreshFailed = false, onRetry }: BookingDrawerProps) {
   return (
     <SlideOutDrawer isOpen={Boolean(booking)} title="Booking details" onClose={onClose} lockScroll={false}>
+      {booking && refreshFailed ? (
+        <div role="status" className="row">
+          <p>Couldn't refresh this booking. Showing saved details.</p>
+          {onRetry ? (
+            <button type="button" onClick={onRetry}>
+              Try again
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {booking ? (
         <dl className="booking-details">
           <dt>Item</dt>

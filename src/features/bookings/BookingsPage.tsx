@@ -23,8 +23,10 @@ export function BookingsPage() {
   const userId = session.data?.uid ?? "";
   // `undefined` while nothing is known (no booking open, still loading, or the first load failed); `null` when the
   // booking is not this person's. A failed refresh keeps the last answer: React Query keeps `data` on a refetch error.
-  const verifiedRole = !bookingId || booking.data === undefined ? undefined : bookingRoleOf(userId, booking.data ?? undefined);
-  const firstLoadFailed = Boolean(bookingId) && booking.isError && booking.data === undefined;
+  const data = bookingId ? booking.data : undefined;
+  const verifiedRole = data === undefined ? undefined : bookingRoleOf(userId, data ?? undefined);
+  const firstLoadFailed = booking.isError && data === undefined && Boolean(bookingId);
+  const refreshFailed = booking.isError && data !== undefined;
 
   // The URL carries the side the person is on, so a shared link opens the right list.
   useEffect(() => {
@@ -54,7 +56,13 @@ export function BookingsPage() {
         </nav>
       </div>
       <BookingList role={role} focusBookingId={bookingId} />
-      <BookingDrawer booking={bookingId ? (booking.data ?? undefined) : undefined} role={role} onClose={() => navigate(`/bookings?as=${role}`)} />
+      <BookingDrawer
+        booking={data ?? undefined}
+        role={role}
+        onClose={() => navigate(`/bookings?as=${role}`)}
+        refreshFailed={refreshFailed}
+        onRetry={() => void booking.refetch()}
+      />
     </div>
   );
 }

@@ -62,6 +62,23 @@ describe("BookingsPage", () => {
       expect(screen.queryByRole("heading", { name: "Couldn't load bookings" })).not.toBeInTheDocument();
     });
 
+    it("tells the person a refresh failed and lets them try again", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+
+      const drawer = screen.getByRole("dialog", { name: "Booking details" });
+      expect(within(drawer).getByRole("status")).toHaveTextContent("Couldn't refresh this booking. Showing saved details.");
+
+      const tent = app.api.control.db.bookings.find((item) => item.id === "b1");
+      if (!tent) throw new Error("seed booking b1 missing");
+      tent.status = "cancelled";
+      await app.user.click(within(drawer).getByRole("button", { name: "Try again" }));
+
+      expect(await within(drawer).findByText("Cancelled")).toBeInTheDocument();
+      expect(within(drawer).queryByRole("status")).not.toBeInTheDocument();
+    });
+
     it("shows the booking as not available when the refresh finds it is no longer theirs", async () => {
       const app = await openTent();
       app.api.control.failNext("getBooking", new ApiError("FORBIDDEN", "Not a participant", "NOT_A_PARTICIPANT"));
