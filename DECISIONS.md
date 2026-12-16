@@ -47,6 +47,13 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 - **Tests added:**
 - **Open questions for product:**
 
+## Code review (REVIEW.md)
+
+- **What I found:** the most serious problem in `AddressListCard` is that a failed refresh *after* a successful save is reported as a failed save. The UI rolls back or keeps a deleted row, and its versions go stale, so the next action fails as well. I reproduced this, the overlapping-actions `STALE_VERSION` case and the "error plus empty state" case against the fake API with throwaway tests (`failNext`, `setLatency`) before writing the comments.
+- **Refactor:** none. The review is comments only, so the PR author can choose the fix. The main suggestion is to move to `useQuery`/`useMutation` with invalidation, plus FE-3's dialog mode and `Button` variants for the delete confirmation.
+- **Tests:** none committed. REVIEW.md lists the tests I would ask for with the fix.
+- **Next steps / risks:** product needs to decide what happens when the default address is deleted (comment 8).
+
 ## Anything else
 
 Problems you noticed but did not fix, and why.
