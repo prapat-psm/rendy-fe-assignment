@@ -1,18 +1,23 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useApi } from "@/api";
-import type { Address } from "@/api";
+import React, { useEffect, useRef, useState } from "react";
+import { isApiError } from "@/api";
+import type { Address, AddressKind } from "@/api";
 import { ModalPortal } from "@/components/common/ModalPortal";
 import { useToast } from "@/components/common/Toast";
-import { profileQueryKey } from "@/features/profile/useProfile";
 import { cn } from "@/lib/cn";
+import { useAddresses, useDeleteAddress, useSetDefaultAddress } from "./hooks";
 import "./AddressListCard.css";
 
-const KIND_LABELS: Record<string, string> = {
+const KIND_LABELS: Record<AddressKind, string> = {
   home: "Home",
   work: "Work",
   other: "Other",
 };
+
+const CONFLICT_MESSAGE = "This address was changed somewhere else. We've refreshed it, please try again.";
+
+const isConflict = (error: unknown) => isApiError(error) && error.status === "CONFLICT";
+
+const addressName = (address: Address) => address.label || KIND_LABELS[address.kind];
 
 interface AddressListCardProps {
   onAddressesLoaded?: (count: number) => void;
@@ -21,131 +26,135 @@ interface AddressListCardProps {
 }
 
 export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoaded, onInitialLoadSettled }) => {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const toast = useToast();
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  // Start as loading: the list is fetched on mount, and rendering the empty
-  // state first made the section flash "no addresses" before the data.
-  const [loading, setLoading] = useState(true);
+  const addressesQuery = useAddresses();
+  const setDefault = useSetDefaultAddress();
+  const remove = useDeleteAddress({ onDeleted: () => toast.success("Address deleted") });
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteAddress, setPendingDeleteAddress] = useState<Address | null>(null);
-  const [settingDefaultAddressId, setSettingDefaultAddressId] = useState<string | null>(null);
-  const [initialLoadSettled, setInitialLoadSettled] = useState(false);
+  // The row's Delete button that opened the dialog, so focus can go back to it.
+  const deleteOpener = useRef<HTMLElement | null>(null);
 
-  const refreshOwnProfile = useCallback(async () => {
-    await queryClient.fetchQuery({ queryKey: profileQueryKey, queryFn: () => api.getProfile(), staleTime: 0 });
-  }, [api, queryClient]);
+  const addresses = addressesQuery.data;
+  const busy = setDefault.isPending || remove.isPending;
 
   useEffect(() => {
-    loadAddresses();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (addresses) onAddressesLoaded?.(addresses.length);
+  }, [addresses, onAddressesLoaded]);
 
-  const loadAddresses = async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
-    try {
-      if (showLoading) setLoading(true);
-      setError(null);
-      const data: any = await api.listAddresses();
-      const items = data || [];
-      const sorted = [...items].sort((a: any, b: any) => {
-        if (a.isDefault && !b.isDefault) return -1;
-        if (!a.isDefault && b.isDefault) return 1;
-        return 0;
-      });
-      setAddresses(sorted);
-      onAddressesLoaded?.(sorted.length);
-    } catch (err: any) {
-      if (err?.status === "NOT_FOUND") {
-        setAddresses([]);
-        onAddressesLoaded?.(0);
-      } else {
-        console.error("Error loading addresses:", err);
-        setError(err?.message || "We couldn't load your addresses");
-      }
-    } finally {
-      if (showLoading) setLoading(false);
-      if (!initialLoadSettled) {
-        setInitialLoadSettled(true);
-        onInitialLoadSettled?.();
-      }
-    }
+  const initialLoadReported = useRef(false);
+  useEffect(() => {
+    if (addressesQuery.isPending || initialLoadReported.current) return;
+    initialLoadReported.current = true;
+    onInitialLoadSettled?.();
+  }, [addressesQuery.isPending, onInitialLoadSettled]);
+
+  const handleSetDefault = (address: Address) => {
+    if (address.isDefault || busy) return;
+    setError(null);
+    setDefault.mutate(address, {
+      onError: (err) => setError(isConflict(err) ? CONFLICT_MESSAGE : "We couldn't change your default address."),
+    });
   };
 
-  const handleSetDefault = async (address: Address) => {
-    if (address.isDefault || settingDefaultAddressId) return;
-
-    const previousAddresses = addresses;
-    const optimisticAddresses = addresses.map((item) => ({ ...item, isDefault: item.id === address.id }));
-
-    try {
-      setError(null);
-      setSettingDefaultAddressId(address.id);
-      setAddresses(
-        optimisticAddresses.sort((a: any, b: any) => {
-          if (a.isDefault && !b.isDefault) return -1;
-          if (!a.isDefault && b.isDefault) return 1;
-          return 0;
-        }),
-      );
-      await api.updateAddress(
-        address.id,
-        {
-          kind: address.kind,
-          label: address.label ?? null,
-          recipientName: address.recipientName,
-          line1: address.line1,
-          line2: address.line2 ?? null,
-          city: address.city,
-          postalCode: address.postalCode,
-          isDefault: true,
-        },
-        address.version,
-      );
-      await refreshOwnProfile();
-      await loadAddresses({ showLoading: false });
-    } catch (err: any) {
-      setAddresses(previousAddresses);
-      setError(err?.message || "We couldn't change your default address");
-    } finally {
-      setSettingDefaultAddressId(null);
-    }
+  const closeDeleteDialog = () => {
+    if (!remove.isPending) setPendingDeleteAddress(null);
   };
+
+  const confirmDelete = () => {
+    if (!pendingDeleteAddress) return;
+    setError(null);
+    remove.mutate(pendingDeleteAddress, {
+      onError: (err) => setError(isConflict(err) ? CONFLICT_MESSAGE : "We couldn't delete this address."),
+      onSettled: () => setPendingDeleteAddress(null),
+    });
+  };
+
+  // Return focus once the dialog has closed and the row actions are enabled again.
+  // TODO(FE-3): move this into ModalPortal's dialog mode; after a successful delete the
+  // opener is gone and focus still falls back to the page.
+  useEffect(() => {
+    if (pendingDeleteAddress || busy || !deleteOpener.current) return;
+    if (deleteOpener.current.isConnected) deleteOpener.current.focus();
+    deleteOpener.current = null;
+  }, [pendingDeleteAddress, busy]);
 
   useEffect(() => {
     if (!pendingDeleteAddress) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setPendingDeleteAddress(null);
-      }
+      if (event.key === "Escape" && !remove.isPending) setPendingDeleteAddress(null);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pendingDeleteAddress]);
+  }, [pendingDeleteAddress, remove.isPending]);
 
-  const confirmDelete = async () => {
-    const address = pendingDeleteAddress;
-    if (!address) return;
-    await handleDelete(address.id);
-    setPendingDeleteAddress(null);
-  };
-
-  const handleDelete = async (addressId: string) => {
-    try {
-      setError(null);
-      setLoading(true);
-      const address: any = addresses.find((item) => item.id === addressId);
-      await api.deleteAddress(addressId, address.version);
-      await refreshOwnProfile();
-      await loadAddresses();
-      toast.success("Address deleted");
-    } catch (err) {
-      console.error("Failed to delete address", err);
-      setError("We couldn't delete this address");
-    } finally {
-      setLoading(false);
+  const renderList = () => {
+    if (addressesQuery.isPending) {
+      return (
+        <p className="muted" role="status" aria-label="Loading addresses">
+          Loading addresses…
+        </p>
+      );
     }
+    // A failed background reload keeps the list the user already sees.
+    if (!addresses) {
+      return (
+        <div className="banner banner--danger" role="alert">
+          We couldn't load your addresses.{" "}
+          <button type="button" className="link-button" onClick={() => void addressesQuery.refetch()}>
+            Try again
+          </button>
+        </div>
+      );
+    }
+    if (addresses.length === 0) return <p className="muted">You haven't saved an address yet.</p>;
+    return (
+      <ul className="address-grid" aria-label="Saved addresses">
+        {addresses.map((address) => {
+          const name = addressName(address);
+          return (
+            <li key={address.id} className={cn("card address-item", address.isDefault && "address-item--default")}>
+              <p className="address-item__name">{name}</p>
+              <p className="muted">
+                {address.recipientName}
+                <br />
+                {[address.line1, address.line2].filter(Boolean).join(", ")}
+                <br />
+                {address.city} {address.postalCode}
+              </p>
+              <div className="row address-item__actions">
+                {address.isDefault ? (
+                  <span className="status-pill">Default</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => handleSetDefault(address)}
+                    aria-label={`Use ${name} as default`}
+                    aria-busy={setDefault.isPending && setDefault.variables?.id === address.id}
+                    disabled={busy}
+                  >
+                    Use as default
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link-button link-button--danger"
+                  onClick={(event) => {
+                    deleteOpener.current = event.currentTarget;
+                    setPendingDeleteAddress(address);
+                  }}
+                  aria-label={`Delete ${name}`}
+                  disabled={busy}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
   };
 
   return (
@@ -156,61 +165,13 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
         </div>
       )}
 
-      {loading ? null : addresses.length > 0 ? (
-        <ul className="address-grid" aria-label="Saved addresses">
-          {addresses.map((address: any) => {
-            const name = address.label || KIND_LABELS[address.kind];
-            return (
-              <li key={address.id} className={cn("card address-item", address.isDefault && "address-item--default")}>
-                <p className="address-item__name">{name}</p>
-                <p className="muted">
-                  {address.recipientName}
-                  <br />
-                  {[address.line1, address.line2].filter(Boolean).join(", ")}
-                  <br />
-                  {address.city} {address.postalCode}
-                </p>
-                <div className="row address-item__actions">
-                  {address.isDefault ? (
-                    <span className="status-pill">Default</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void handleSetDefault(address);
-                      }}
-                      aria-label={`Use ${name} as default`}
-                      aria-busy={settingDefaultAddressId === address.id}
-                      disabled={loading || Boolean(settingDefaultAddressId)}
-                    >
-                      Use as default
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="link-button link-button--danger"
-                    onClick={() => setPendingDeleteAddress(address)}
-                    aria-label={`Delete ${name}`}
-                    disabled={loading}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="muted">You haven't saved an address yet.</p>
-      )}
+      {renderList()}
 
       <ModalPortal isOpen={Boolean(pendingDeleteAddress)} lockScroll={false}>
         <div
           className="modal-overlay"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !loading) setPendingDeleteAddress(null);
+            if (event.target === event.currentTarget) closeDeleteDialog();
           }}
         >
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="address-delete-title" aria-describedby="address-delete-description">
@@ -221,11 +182,17 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
               You can add it again later.
             </p>
             <div className="modal__footer">
-              <button type="button" className="link-button" onClick={() => setPendingDeleteAddress(null)} disabled={loading}>
+              <button type="button" className="link-button" onClick={closeDeleteDialog} disabled={remove.isPending}>
                 Cancel
               </button>
-              <button type="button" className="link-button link-button--danger" onClick={() => void confirmDelete()} disabled={loading} aria-busy={loading || undefined}>
-                {loading ? "Deleting…" : "Delete address"}
+              <button
+                type="button"
+                className="link-button link-button--danger"
+                onClick={confirmDelete}
+                disabled={remove.isPending}
+                aria-busy={remove.isPending || undefined}
+              >
+                {remove.isPending ? "Deleting…" : "Delete address"}
               </button>
             </div>
           </div>

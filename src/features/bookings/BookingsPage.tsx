@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { isAccessDenied, type BookingRole } from "@/api";
+import type { BookingRole } from "@/api";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useSession } from "@/features/profile/useProfile";
@@ -21,10 +21,12 @@ export function BookingsPage() {
   const session = useSession();
   const booking = useBooking(bookingId);
   const userId = session.data?.uid ?? "";
-  const denied = booking.isError && isAccessDenied(booking.error);
-  const verifiedRole = !bookingId || booking.isLoading || (booking.isError && !denied)
-    ? undefined
-    : denied ? null : bookingRoleOf(userId, booking.data);
+  // `undefined` while nothing is known (no booking open, still loading, or the first load failed); `null` when the
+  // booking is not this person's. A failed refresh keeps the last answer: React Query keeps `data` on a refetch error.
+  const data = bookingId ? booking.data : undefined;
+  const verifiedRole = data === undefined ? undefined : bookingRoleOf(userId, data ?? undefined);
+  const firstLoadFailed = booking.isError && data === undefined && Boolean(bookingId);
+  const refreshFailed = booking.isError && data !== undefined;
 
   // The URL carries the side the person is on, so a shared link opens the right list.
   useEffect(() => {
@@ -36,8 +38,8 @@ export function BookingsPage() {
   if (!session.data) return <LoadingOverlay visible label="Loading bookings…" />;
   // Someone else's booking, or one that does not exist: the same page, so the link reveals nothing.
   if (verifiedRole === null) return <NotAvailableState role={roleInUrl ?? "renter"} />;
-  // The booking could not be read (not a denial): say so, and let the person try again.
-  if (bookingId && booking.isError && !denied) return <BookingsLoadFailed onRetry={() => void booking.refetch()} />;
+  // The booking could not be read at all on this visit: say so, and let the person try again.
+  if (firstLoadFailed) return <BookingsLoadFailed onRetry={() => void booking.refetch()} />;
 
   const role: BookingRole = verifiedRole ?? roleInUrl ?? "renter";
   return (
@@ -54,7 +56,14 @@ export function BookingsPage() {
         </nav>
       </div>
       <BookingList role={role} focusBookingId={bookingId} />
-      <BookingDrawer booking={bookingId ? booking.data : undefined} role={role} onClose={() => navigate(`/bookings?as=${role}`)} />
+      <BookingDrawer
+        booking={data ?? undefined}
+        role={role}
+        onClose={() => navigate(`/bookings?as=${role}`)}
+        refreshFailed={refreshFailed}
+        retrying={refreshFailed && booking.isFetching}
+        onRetry={() => void booking.refetch()}
+      />
     </div>
   );
 }

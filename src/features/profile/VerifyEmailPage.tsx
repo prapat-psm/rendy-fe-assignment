@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useApi } from "@/api";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
-import { profileQueryKey, useProfile } from "./useProfile";
+import { profileQueryKey, refreshSessionClaims, useProfile } from "./useProfile";
 
 /**
  * Where the "verify your email" link lands. There is no mail service in this build: the button stands in for
@@ -14,7 +14,13 @@ export function VerifyEmailPage() {
   const queryClient = useQueryClient();
   const profile = useProfile();
   const verify = useMutation({
-    mutationFn: () => api.verifyEmail(),
+    mutationFn: async () => {
+      await api.verifyEmail();
+      // The catalog checks the claim in the session, which was issued before the email was verified.
+      // Re-issue it now so the member can publish without signing out and in. If this fails the email is
+      // still verified, so don't report a failure: listing changes re-issue the session when refused.
+      await refreshSessionClaims(api, queryClient).catch(() => undefined);
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileQueryKey }),
   });
 

@@ -15,9 +15,14 @@
 .btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
 .btn--primary { background: var(--color-brand); color: var(--color-on-brand); box-shadow: var(--shadow-1); }
 .btn--primary:hover:enabled { box-shadow: var(--shadow-2); }
+.btn--secondary { background: #e3e8e6; color: var(--color-text); }
+.btn--secondary:hover:enabled { background: #d5dcd9; }
+.btn--destructive { background: var(--color-danger); color: #ffffff; box-shadow: var(--shadow-1); }
+.btn--destructive:hover:enabled { background: #a92d24; box-shadow: var(--shadow-2); }
 .btn--ghost { background: transparent; color: var(--color-text-muted); }
 .btn--ghost:hover:enabled { background: var(--color-canvas); }
 .btn--s { height: 40px; padding: 0 16px; font-size: 14px; }
+.btn--m { height: 48px; padding: 0 20px; font-size: 15px; }
 .btn--l { height: 56px; padding: 0 24px; font-size: 16px; }
 .btn__spinner {
   width: 14px;
