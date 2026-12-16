@@ -1,9 +1,54 @@
 import { act, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { SEARCH_TYPING_DELAY_MS } from "@/features/search/SearchOverlay";
 import { renderApp } from "@/test-utils";
 
 const keywordField = () => screen.getByRole<HTMLInputElement>("searchbox", { name: "Keyword" });
 const headerTrigger = () => screen.getByRole("button", { name: "Search listings" });
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const SLOW_SEARCH_MS = 1500;
+
+/** Renders the home page, waits for the first results, then switches to fake timers and a slow search. */
+async function renderSlowSearch() {
+  const rendered = renderApp({ route: "/" });
+  expect(await screen.findByText("Lakeside 4-person tent")).toBeInTheDocument();
+  vi.useFakeTimers();
+  rendered.api.control.setLatency(SLOW_SEARCH_MS, "searchListings");
+  return rendered;
+}
+
+describe("FE-1: header search keeps what the visitor typed", () => {
+  it("keeps a letter typed while the results for the older word are loading (QA steps)", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "ca");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // the search for "ca" is in flight
+    await user.type(keywordField(), "m");
+
+    await advance(SLOW_SEARCH_MS); // "ca" answers while "cam" is still loading
+    expect(keywordField()).toHaveValue("cam");
+
+    await advance(SLOW_SEARCH_MS);
+    expect(router.state.location.search).toBe("?q=cam");
+    expect(keywordField()).toHaveValue("cam");
+    expect(screen.getByText("Mirrorless camera kit")).toBeInTheDocument();
+  });
+
+  it("keeps several letters typed across several slow searches", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    for (const letter of ["c", "a", "m", "e"]) {
+      await user.type(keywordField(), letter);
+      await advance(SEARCH_TYPING_DELAY_MS + 300);
+      expect(keywordField().value.endsWith(letter)).toBe(true);
+    }
+    await advance(SLOW_SEARCH_MS * 2);
+    expect(keywordField()).toHaveValue("came");
+    expect(router.state.location.search).toBe("?q=came");
+  });
+});
 
 describe("FE-1: header search follows the page when the visitor moves", () => {
   it("Back and Forward update the field and the header", async () => {
