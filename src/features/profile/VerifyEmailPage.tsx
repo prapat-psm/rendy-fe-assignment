@@ -17,8 +17,9 @@ export function VerifyEmailPage() {
     mutationFn: async () => {
       await api.verifyEmail();
       // The catalog checks the claim in the session, which was issued before the email was verified.
-      // Re-issue it now so the member can publish without signing out and in.
-      await refreshSessionClaims(api, queryClient);
+      // Re-issue it now so the member can publish without signing out and in. If this fails the email is
+      // still verified, so don't report a failure: listing changes re-issue the session when refused.
+      await refreshSessionClaims(api, queryClient).catch(() => undefined);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileQueryKey }),
   });
