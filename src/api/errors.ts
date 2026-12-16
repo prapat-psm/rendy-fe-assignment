@@ -38,3 +38,11 @@ export function isAccessDenied(error: unknown): boolean {
 }
 
 export const networkError = () => new ApiError("NETWORK", "Network request failed");
+
+/**
+ * The catalog refuses to create, edit or hide listings while the session says the email is unverified.
+ * Matched on the server's code, not its message, so a copy change on the server doesn't break it.
+ */
+export function isEmailNotVerified(error: unknown): boolean {
+  return isApiError(error) && error.code === "EMAIL_NOT_VERIFIED";
+}
