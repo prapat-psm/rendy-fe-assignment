@@ -32,6 +32,8 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   const remove = useDeleteAddress();
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteAddress, setPendingDeleteAddress] = useState<Address | null>(null);
+  // The row's Delete button that opened the dialog, so focus can go back to it.
+  const deleteOpener = useRef<HTMLElement | null>(null);
 
   const addresses = addressesQuery.data;
   const busy = setDefault.isPending || remove.isPending;
@@ -69,6 +71,15 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
     });
   };
 
+  // Return focus once the dialog has closed and the row actions are enabled again.
+  // TODO(FE-3): move this into ModalPortal's dialog mode; after a successful delete the
+  // opener is gone and focus still falls back to the page.
+  useEffect(() => {
+    if (pendingDeleteAddress || busy || !deleteOpener.current) return;
+    if (deleteOpener.current.isConnected) deleteOpener.current.focus();
+    deleteOpener.current = null;
+  }, [pendingDeleteAddress, busy]);
+
   useEffect(() => {
     if (!pendingDeleteAddress) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -79,7 +90,13 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   }, [pendingDeleteAddress, remove.isPending]);
 
   const renderList = () => {
-    if (addressesQuery.isPending) return null;
+    if (addressesQuery.isPending) {
+      return (
+        <p className="muted" role="status" aria-label="Loading addresses">
+          Loading addresses…
+        </p>
+      );
+    }
     // A failed background reload keeps the list the user already sees.
     if (!addresses) {
       return (
@@ -124,7 +141,10 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
                 <button
                   type="button"
                   className="link-button link-button--danger"
-                  onClick={() => setPendingDeleteAddress(address)}
+                  onClick={(event) => {
+                    deleteOpener.current = event.currentTarget;
+                    setPendingDeleteAddress(address);
+                  }}
                   aria-label={`Delete ${name}`}
                   disabled={busy}
                 >

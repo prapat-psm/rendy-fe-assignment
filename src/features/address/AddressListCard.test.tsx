@@ -34,7 +34,6 @@ describe("AddressListCard: a failed refresh never undoes a saved change", () => 
   it("keeps the new default when the refresh after saving fails", async () => {
     const { user, api } = renderApp({ route: "/account/addresses" });
     const button = await screen.findByRole("button", { name: "Use Studio as default" });
-    api.control.failNext("getProfile");
     api.control.failNext("listAddresses");
     await user.click(button);
     await screen.findByRole("button", { name: "Use Home as default" });
@@ -47,7 +46,6 @@ describe("AddressListCard: a failed refresh never undoes a saved change", () => 
   it("removes a deleted address even when the refresh after deleting fails", async () => {
     const { user, api } = renderApp({ route: "/account/addresses" });
     await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
-    api.control.failNext("getProfile");
     api.control.failNext("listAddresses");
     await user.click(screen.getByRole("button", { name: "Delete address" }));
     expect(await screen.findByText("Address deleted")).toBeInTheDocument();
@@ -105,5 +103,39 @@ describe("AddressListCard: load errors and the delete dialog", () => {
     expect(screen.getByRole("alertdialog", { name: "Delete this address?" })).toBeInTheDocument();
     expect(await screen.findByText("Address deleted", {}, { timeout: 2000 })).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("AddressListCard: review follow-ups", () => {
+  it("shows a loading status before the first load finishes", async () => {
+    renderApp({ route: "/account/addresses" });
+    expect(screen.getByRole("status", { name: "Loading addresses" })).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Saved addresses" });
+    expect(screen.queryByRole("status", { name: "Loading addresses" })).not.toBeInTheDocument();
+  });
+
+  it("shows the loading status while retrying, and the error again if the retry fails", async () => {
+    const api = createFakeApi();
+    api.control.failNext("listAddresses", undefined, 2);
+    api.control.setLatency(100, "listAddresses");
+    const { user } = renderApp({ route: "/account/addresses", api });
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    // With no data yet, React Query v5 puts the query back in "pending" while it refetches.
+    expect(screen.getByRole("status", { name: "Loading addresses" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't load your addresses.");
+  });
+
+  it("explains a failed delete and returns focus to the row's Delete button", async () => {
+    const api = createFakeApi();
+    api.control.failNext("deleteAddress");
+    const { user } = renderApp({ route: "/account/addresses", api });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't delete this address.");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Studio" })).toHaveFocus();
+    expect(api.control.db.addresses).toHaveLength(2);
   });
 });
