@@ -87,8 +87,12 @@ export function AppShell() {
     return true;
   };
 
+  // Only the latest search may move the page: an older one that answers late must not show its results.
+  const latestSearchRef = useRef(0);
+
   const commitSearch = (draft: SearchDraft, options: { close?: boolean } = {}) => {
     if (draftHasErrors(draft)) return false;
+    const searchId = ++latestSearchRef.current;
     const base = isHome ? new URLSearchParams(searchParams) : new URLSearchParams();
     const params = applyDraftToParams(base, draft);
     const query = queryFromParams(params);
@@ -102,7 +106,9 @@ export function AppShell() {
     void queryClient
       .fetchQuery({ ...searchResultsQueryOptions(api, query), staleTime: 0 })
       .catch(() => undefined)
-      .then(() => navigateToSearch(buildHref("/", params)));
+      .then(() => {
+        if (searchId === latestSearchRef.current) navigateToSearch(buildHref("/", params));
+      });
     return true;
   };
 
