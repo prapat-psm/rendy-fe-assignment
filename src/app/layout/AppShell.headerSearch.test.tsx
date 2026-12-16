@@ -111,6 +111,20 @@ describe("FE-1: only the latest search moves the page", () => {
     expect(screen.getByText("Mirrorless camera kit")).toBeInTheDocument();
   });
 
+  it("a link clicked while a search is loading is not undone when the search answers", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "cam");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // "cam" in flight
+    await user.click(screen.getByRole("link", { name: "Cameras" }));
+    expect(router.state.location.search).toBe("?category=cameras");
+
+    await advance(SLOW_SEARCH_MS * 2); // "cam" answers after the visitor moved on
+    expect(router.state.location.search).toBe("?category=cameras");
+    expect(keywordField()).toHaveValue("");
+  });
+
   it("Clear wins over a search that is still loading", async () => {
     const { user, router } = await renderSlowSearch();
 
