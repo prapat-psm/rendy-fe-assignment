@@ -111,7 +111,7 @@ These are written in full under each ticket. In short:
 
 ### State of the hand-in
 
-- Each ticket is one branch and one pull request (see the link in each section). None is merged yet, so `main` still shows the original code. The PRs touch different files, apart from their own section of this file.
+- Each ticket is one branch and one pull request (see the link in each section). The PRs touch different files, apart from their own section of this file.
 - I checked them together on 2026-12-16: on a local branch from `main`, I ran `git merge` for each of the seven PR branches (#1 to #7 as they were that day). There were no conflicts, and `npm test` (17 files, 167 tests), `npm run typecheck` and `npm run build` all passed. If a PR changes after that, run the same check again.
 - FE-1 (#3) and FE-2 (#5) are in the same search flow. FE-2 changes only `SearchOverlay.tsx` and FE-1 changes only `AppShell.tsx`, and the merged run above includes both sets of tests.
 
@@ -125,7 +125,7 @@ These are written in full under each ticket. In short:
   - FE-4: after a failed refresh the drawer showed old details without saying so. It now says so and offers "Try again".
   - FE-5: the error message spoke of a "previous photo" for a member who had none, and the real error was swallowed instead of logged.
   - FE-6: a slow ID check could replace a wizard the member had already opened.
-- **The problem: usage limits.** The review Actions run on the same Claude subscription token (`CLAUDE_CODE_OAUTH_TOKEN`) as my coding sessions. Every push started two review workflows on the same diff (`claude-review.yml` and `claude-code-review.yml`), and each review → fix → push cycle started them again. With seven PRs open at once, this used up the usage limit. The latest review runs on #1, #2 and #3 failed after about half a second with no tokens used: the run was refused at the start, so the red check is not a problem found in the code. The same limit slowed my coding sessions, so I could not finish everything within the time I planned.
+- **The problem: usage limits.** The review Actions run on the same Claude subscription token (`CLAUDE_CODE_OAUTH_TOKEN`) as my coding sessions. Every push started two review workflows on the same diff (`claude-review.yml` and `claude-code-review.yml`), and each review → fix → push cycle started them again. With seven PRs open at once, this used up the usage limit. The review runs on #1, #2 and #3 then failed after about half a second with `total_cost_usd: 0` and an empty `modelUsage` in the log (for example [this run](https://github.com/prapat-psm/rendy-fe-assignment/actions/runs/49845558749)): the run was refused at the start, so the red check is not a problem found in the code. The same limit slowed my coding sessions, so I could not finish everything within the time I planned.
 - **What I would change.** Keep one review workflow, not two. Run it when a PR is marked ready for review (or on a label), not on every push. Batch review fixes into one push. Run a quick local review before pushing, and keep the Action for a final pass. With those changes, the same review loop would use a fraction of the tokens.
 
 ### What I would do next with more time
