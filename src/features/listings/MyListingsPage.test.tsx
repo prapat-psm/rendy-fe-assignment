@@ -227,24 +227,6 @@ describe("MyListingsPage: a session older than the email verification", () => {
     expect(await screen.findByRole("link", { name: "Verify your email" })).toBeInTheDocument();
     expect(api.control.calls("updateListing")).toHaveLength(1);
   });
-});
-
-describe("MyListingsPage: review follow-ups", () => {
-  it("does not replace a wizard the member opened while the ID was still being checked", async () => {
-    const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
-    const { user } = renderApp({ route: "/lend", api });
-    await screen.findByRole("list", { name: "Your listings" });
-    api.control.db.user = { ...api.control.db.user, idVerification: "verified" };
-    api.control.setLatency(200, "getProfile");
-
-    await user.click(screen.getByRole("button", { name: "Add listing" }));
-    await user.click(screen.getByRole("button", { name: "Edit Cordless drill" }));
-    await waitFor(() => expect(api.control.calls("getProfile").length).toBeGreaterThan(1));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    expect(screen.getByRole("dialog", { name: "Edit listing" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
-  });
 
   it("hides a listing after re-issuing a session older than the email verification", async () => {
     const api = createFakeApi({ seed: { user: { emailVerified: false } } });
@@ -267,6 +249,27 @@ describe("MyListingsPage: review follow-ups", () => {
     expect(api.control.calls("updateListing")).toHaveLength(2);
     expect(api.control.calls("refreshSession")).toHaveLength(1);
   });
+});
+
+// The ID check marks Add listing busy while it waits for the server; it is done when the button is enabled again.
+const checkFinished = () =>
+  waitFor(() => expect(screen.getByRole("button", { name: "Add listing", hidden: true })).toBeEnabled());
+
+describe("MyListingsPage: an ID check that answers late", () => {
+  it("does not replace a wizard the member opened while the ID was still being checked", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await screen.findByRole("list", { name: "Your listings" });
+    api.control.db.user = { ...api.control.db.user, idVerification: "verified" };
+    api.control.setLatency(200, "getProfile");
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    await user.click(screen.getByRole("button", { name: "Edit Cordless drill" }));
+    await checkFinished();
+
+    expect(screen.getByRole("dialog", { name: "Edit listing" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
+  });
 
   it("does not open Add a listing on its own after the member opened and closed another wizard meanwhile", async () => {
     const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
@@ -278,7 +281,7 @@ describe("MyListingsPage: review follow-ups", () => {
     await user.click(screen.getByRole("button", { name: "Add listing" }));
     await user.click(screen.getByRole("button", { name: "Edit Cordless drill" }));
     await user.click(within(screen.getByRole("dialog", { name: "Edit listing" })).getByRole("button", { name: "Close" }));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await checkFinished();
 
     expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add listing" })).toBeEnabled();
