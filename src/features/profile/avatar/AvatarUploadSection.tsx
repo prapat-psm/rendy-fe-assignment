@@ -39,6 +39,7 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    setUploadFailed(false);
     const problem = validateFile(file);
     if (problem) {
       setValidationError(problem);
