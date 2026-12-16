@@ -1,6 +1,6 @@
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Input, type InputProps } from "./Input";
-export { ModalPortal } from "./ModalPortal";
+export { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
 export { SlideOutDrawer, type SlideOutDrawerProps } from "./SlideOutDrawer";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export { LoadingOverlay, type LoadingOverlayProps } from "./LoadingOverlay";

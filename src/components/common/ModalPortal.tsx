@@ -14,7 +14,10 @@ export interface ModalDialogOptions {
   onClose?: () => void;
   /** Element to focus when the dialog opens. Defaults to the first focusable element inside. */
   initialFocusRef?: RefObject<HTMLElement>;
-  /** Element to focus when the dialog closes, when the opener may be gone by then. */
+  /**
+   * Element to focus when the dialog closes. Defaults to whatever had focus when it opened
+   * (normally the button that opened it). Use it when that element may be gone by then.
+   */
   returnFocusRef?: RefObject<HTMLElement>;
 }
 
@@ -44,12 +47,24 @@ function focusableIn(container: HTMLElement): HTMLElement[] {
   );
 }
 
+// Open dialogs, innermost last. Only the innermost one handles keys and focus.
+const openDialogs: HTMLElement[] = [];
+
 export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: ModalPortalProps) {
   const isDialog = dialog !== undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   // Latest options, read from listeners without re-running the effects.
   const dialogRef = useRef(dialog);
   dialogRef.current = dialog;
+
+  // Remember what had focus before the dialog opened. This is read during render, before
+  // React commits the dialog, so children that focus themselves (autoFocus) can't hide it.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  if (isOpen && !wasOpenRef.current && isDialog && typeof document !== "undefined") {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpenRef.current = isOpen;
 
   useEffect(() => {
     if (!isOpen || !lockScroll) {
@@ -64,14 +79,29 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
     };
   }, [isOpen, lockScroll]);
 
-  // Move focus in on open.
+  // Move focus in on open, give it back on close.
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!isOpen || !isDialog || !container) return;
+
+    openDialogs.push(container);
     if (!container.contains(document.activeElement)) {
       const target = dialogRef.current?.initialFocusRef?.current ?? focusableIn(container)[0] ?? container;
       target.focus();
     }
+
+    const opener = openerRef.current;
+    return () => {
+      const index = openDialogs.lastIndexOf(container);
+      if (index !== -1) openDialogs.splice(index, 1);
+
+      const target = dialogRef.current?.returnFocusRef?.current ?? opener;
+      // Only take focus back if it was still in (or lost from) this dialog, so a dialog
+      // that opens straight after this one keeps its own focus.
+      const active = document.activeElement;
+      const focusWasOurs = !active || active === document.body || container.contains(active);
+      if (target && target.isConnected && focusWasOurs) target.focus();
+    };
   }, [isOpen, isDialog]);
 
   // Escape, Tab trapping and stray focus. Keys are listened for on the document, so they
@@ -80,9 +110,10 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
   useEffect(() => {
     const container = containerRef.current;
     if (!isOpen || !isDialog || !container) return;
+    const isTopmost = () => openDialogs[openDialogs.length - 1] === container;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (!isTopmost() || event.defaultPrevented) return;
       if (event.key === "Escape") {
         const onClose = dialogRef.current?.onClose;
         if (onClose) {
@@ -114,6 +145,7 @@ export function ModalPortal({ isOpen, children, lockScroll = true, dialog }: Mod
 
     // Focus that lands outside (a click on the page, a script) is pulled back in.
     const onFocusIn = (event: FocusEvent) => {
+      if (!isTopmost()) return;
       const target = event.target;
       if (target instanceof Node && !container.contains(target)) {
         (focusableIn(container)[0] ?? container).focus();
