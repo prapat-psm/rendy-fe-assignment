@@ -26,4 +26,72 @@ describe("PayoutsPage", () => {
     expect(await screen.findByText("No bank account yet")).toBeInTheDocument();
     expect(api.control.db.bankAccounts).toHaveLength(0);
   });
+
+  describe("accessible pop-ups (FE-3)", () => {
+    it("Add a bank account: named modal dialog, focus on Bank, Tab stays inside, Escape closes and returns focus", async () => {
+      const { user } = renderApp({ route: "/account/payouts" });
+      const opener = await screen.findByRole("button", { name: "Add bank account" });
+      await user.click(opener);
+
+      const dialog = screen.getByRole("dialog", { name: "Add a bank account" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      expect(screen.getByLabelText("Bank")).toHaveFocus();
+
+      screen.getByRole("button", { name: "Add account" }).focus();
+      await user.tab();
+      expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    });
+
+    it("Add a bank account: Escape does nothing while the account is being saved", async () => {
+      const { user, api } = renderApp({ route: "/account/payouts" });
+      api.control.setLatency(1000, "addBankAccount");
+      await user.click(await screen.findByRole("button", { name: "Add bank account" }));
+      await user.selectOptions(screen.getByLabelText("Bank"), "City Union Bank");
+      await user.type(screen.getByRole("textbox", { name: "Account number" }), "0123456789");
+      await user.click(screen.getByRole("button", { name: "Add account" }));
+
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("dialog", { name: "Add a bank account" })).toBeInTheDocument();
+    });
+
+    it("Remove this bank account?: named and described dialog, focus on Cancel, shared Buttons, Escape keeps the account", async () => {
+      const { user, api } = renderApp({ route: "/account/payouts" });
+      const opener = await screen.findByRole("button", { name: "Remove Northern Commerce Bank account ending 4821" });
+      await user.click(opener);
+
+      const dialog = screen.getByRole("dialog", { name: "Remove this bank account?" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      expect(dialog).toHaveAccessibleDescription(/Payouts to Northern Commerce Bank ending 4821 will stop/);
+      const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+      expect(cancel).toHaveFocus();
+      expect(cancel).toHaveClass("btn", "btn--secondary", "btn--m");
+      expect(within(dialog).getByRole("button", { name: "Remove account" })).toHaveClass("btn", "btn--destructive", "btn--m");
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+      expect(api.control.db.bankAccounts).toHaveLength(1);
+    });
+
+    it("Bank account removed: takes focus from the closing confirm, and hands it to Add bank account on close", async () => {
+      const { user } = renderApp({ route: "/account/payouts" });
+      await user.click(await screen.findByRole("button", { name: "Remove Northern Commerce Bank account ending 4821" }));
+      await user.click(screen.getByRole("button", { name: "Remove account" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Bank account removed" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      expect(dialog).toHaveAccessibleDescription("We won't send payouts to it any more.");
+      expect(within(dialog).getByRole("button", { name: "Done" })).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // The row that started the flow is gone, so focus goes to the page's main action.
+      expect(screen.getByRole("button", { name: "Add bank account" })).toHaveFocus();
+    });
+  });
 });
+
