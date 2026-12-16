@@ -153,5 +153,34 @@ describe("ModalPortal", () => {
       await user.keyboard("{Escape}");
       expect(screen.getByRole("dialog", { name: "Edit thing" })).toBeInTheDocument();
     });
+
+    it("wraps Tab from the last control to the first, skipping disabled ones", async () => {
+      const { user } = await openDialog();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+    });
+
+    it("wraps Shift+Tab from the first control to the last", async () => {
+      const { user } = await openDialog();
+      await user.tab({ shift: true });
+      expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+    });
+
+    it("brings Tab back inside when focus has dropped to <body>", async () => {
+      const { user } = await openDialog();
+      (document.activeElement as HTMLElement).blur();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+    });
+
+    it("pulls focus back in when something on the page behind takes it", async () => {
+      await openDialog();
+      screen.getByRole("button", { name: "Behind", hidden: true }).focus();
+      expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+    });
   });
 });
