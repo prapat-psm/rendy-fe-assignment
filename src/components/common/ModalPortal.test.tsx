@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
 
 /** A page with an opener and a dialog that has a title, a description and four buttons. */
