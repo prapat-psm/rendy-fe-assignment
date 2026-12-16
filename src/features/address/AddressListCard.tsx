@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
 import { useApi } from "@/api";
 import type { Address } from "@/api";
 import { ModalPortal } from "@/components/common/ModalPortal";
 import { useToast } from "@/components/common/Toast";
-import { profileQueryKey } from "@/features/profile/useProfile";
 import { cn } from "@/lib/cn";
 import "./AddressListCard.css";
 
@@ -22,7 +20,6 @@ interface AddressListCardProps {
 
 export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoaded, onInitialLoadSettled }) => {
   const api = useApi();
-  const queryClient = useQueryClient();
   const toast = useToast();
   const [addresses, setAddresses] = useState<Address[]>([]);
   // Start as loading: the list is fetched on mount, and rendering the empty
@@ -33,19 +30,15 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   const [settingDefaultAddressId, setSettingDefaultAddressId] = useState<string | null>(null);
   const [initialLoadSettled, setInitialLoadSettled] = useState(false);
 
-  const refreshOwnProfile = useCallback(async () => {
-    await queryClient.fetchQuery({ queryKey: profileQueryKey, queryFn: () => api.getProfile(), staleTime: 0 });
-  }, [api, queryClient]);
-
   useEffect(() => {
     loadAddresses();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadAddresses = async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
+  const loadAddresses = async ({ showLoading = true, quiet = false }: { showLoading?: boolean; quiet?: boolean } = {}) => {
     try {
       if (showLoading) setLoading(true);
-      setError(null);
+      if (!quiet) setError(null);
       const data: any = await api.listAddresses();
       const items = data || [];
       const sorted = [...items].sort((a: any, b: any) => {
@@ -59,7 +52,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
       if (err?.status === "NOT_FOUND") {
         setAddresses([]);
         onAddressesLoaded?.(0);
-      } else {
+      } else if (!quiet) {
         console.error("Error loading addresses:", err);
         setError(err?.message || "We couldn't load your addresses");
       }
@@ -78,9 +71,9 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
     const previousAddresses = addresses;
     const optimisticAddresses = addresses.map((item) => ({ ...item, isDefault: item.id === address.id }));
 
+    setError(null);
+    setSettingDefaultAddressId(address.id);
     try {
-      setError(null);
-      setSettingDefaultAddressId(address.id);
       setAddresses(
         optimisticAddresses.sort((a: any, b: any) => {
           if (a.isDefault && !b.isDefault) return -1;
@@ -102,14 +95,15 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
         },
         address.version,
       );
-      await refreshOwnProfile();
-      await loadAddresses({ showLoading: false });
     } catch (err: any) {
       setAddresses(previousAddresses);
       setError(err?.message || "We couldn't change your default address");
-    } finally {
       setSettingDefaultAddressId(null);
+      return;
     }
+    // The change is saved. A failed reload must not undo it on screen.
+    await loadAddresses({ showLoading: false, quiet: true });
+    setSettingDefaultAddressId(null);
   };
 
   useEffect(() => {
@@ -137,15 +131,19 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
       setLoading(true);
       const address: any = addresses.find((item) => item.id === addressId);
       await api.deleteAddress(addressId, address.version);
-      await refreshOwnProfile();
-      await loadAddresses();
-      toast.success("Address deleted");
     } catch (err) {
       console.error("Failed to delete address", err);
       setError("We couldn't delete this address");
-    } finally {
       setLoading(false);
+      return;
     }
+    // The address is gone on the server. Show that even if the reload fails.
+    const remaining = addresses.filter((item) => item.id !== addressId);
+    setAddresses(remaining);
+    onAddressesLoaded?.(remaining.length);
+    toast.success("Address deleted");
+    await loadAddresses({ quiet: true });
+    setLoading(false);
   };
 
   return (

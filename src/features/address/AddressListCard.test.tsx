@@ -28,3 +28,31 @@ describe("AddressListCard", () => {
     expect(screen.queryByText("Studio")).not.toBeInTheDocument();
   });
 });
+
+describe("AddressListCard: a failed refresh never undoes a saved change", () => {
+  it("keeps the new default when the refresh after saving fails", async () => {
+    const { user, api } = renderApp({ route: "/account/addresses" });
+    const button = await screen.findByRole("button", { name: "Use Studio as default" });
+    api.control.failNext("getProfile");
+    api.control.failNext("listAddresses");
+    await user.click(button);
+    await screen.findByRole("button", { name: "Use Home as default" });
+    const items = within(screen.getByRole("list", { name: "Saved addresses" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Studio");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(api.control.db.addresses.find((item) => item.isDefault)?.id).toBe("a-work");
+  });
+
+  it("removes a deleted address even when the refresh after deleting fails", async () => {
+    const { user, api } = renderApp({ route: "/account/addresses" });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    api.control.failNext("getProfile");
+    api.control.failNext("listAddresses");
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    expect(await screen.findByText("Address deleted")).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't delete this address")).not.toBeInTheDocument();
+    expect(screen.queryByText("Studio")).not.toBeInTheDocument();
+    expect(screen.getByText("1 saved address")).toBeInTheDocument();
+    expect(api.control.db.addresses.map((item) => item.id)).toEqual(["a-home"]);
+  });
+});
