@@ -94,6 +94,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   if (!open) return null;
 
   const clearFilters = () => {
+    cancelTypingSearch();
+    sliderMovedRef.current = false;
     onClear();
     keywordRef.current?.focus();
   };

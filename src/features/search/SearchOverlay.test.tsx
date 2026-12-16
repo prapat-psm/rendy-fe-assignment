@@ -99,5 +99,22 @@ describe("SearchOverlay", () => {
 
       expect(onCommit).not.toHaveBeenCalled();
     });
+
+    it("Clear during the typing pause sends nothing, and the same word typed again searches again", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const keyword = screen.getByRole("searchbox", { name: "Keyword" });
+      fireEvent.change(keyword, { target: { value: "tent" } });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS));
+      fireEvent.change(keyword, { target: { value: "tents" } });
+      fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+      expect(onCommit).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(keyword, { target: { value: "tent" } });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS));
+      expect(onCommit.mock.calls.map((call) => call[0].keyword)).toEqual(["tent", "tent"]);
+    });
   });
 });
