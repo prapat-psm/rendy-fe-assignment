@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { BankAccount } from "@/api";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -20,6 +20,7 @@ export function PayoutsPage() {
   const [adding, setAdding] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<BankAccount | null>(null);
   const [removedOpen, setRemovedOpen] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const confirmRemoval = () => {
     if (!pendingRemoval) return;
@@ -36,7 +37,9 @@ export function PayoutsPage() {
     <div className="page">
       <div className="page__header">
         <h1>Payouts</h1>
-        <Button onClick={() => setAdding(true)}>Add bank account</Button>
+        <Button ref={addButtonRef} onClick={() => setAdding(true)}>
+          Add bank account
+        </Button>
       </div>
       {accounts.isPending ? (
         <p className="muted">Loading bank accounts…</p>
@@ -68,7 +71,7 @@ export function PayoutsPage() {
         onConfirm={confirmRemoval}
         isRemoving={removeAccount.isPending}
       />
-      <BankAccountRemovedModal isOpen={removedOpen} onClose={() => setRemovedOpen(false)} />
+      <BankAccountRemovedModal isOpen={removedOpen} onClose={() => setRemovedOpen(false)} returnFocusRef={addButtonRef} />
     </div>
   );
 }

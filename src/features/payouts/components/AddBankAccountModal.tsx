@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { isApiError, type NewBankAccount } from "@/api";
 import { BANK_NAMES } from "@/api/banks";
 import { Button } from "@/components/common/Button";
@@ -20,6 +20,8 @@ export function AddBankAccountModal({ isOpen, onClose, onAdd, defaultHolderName 
   const [accountNumber, setAccountNumber] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const titleId = useId();
+  const bankSelectRef = useRef<HTMLSelectElement>(null);
 
   // Each time the modal opens it starts empty.
   useEffect(() => {
@@ -46,11 +48,17 @@ export function AddBankAccountModal({ isOpen, onClose, onAdd, defaultHolderName 
   };
 
   return (
-    <ModalPortal isOpen={isOpen}>
+    <ModalPortal
+      isOpen={isOpen}
+      // Escape is ignored while saving, like the disabled Cancel button.
+      dialog={{ labelledBy: titleId, onClose: isSaving ? undefined : onClose, initialFocusRef: bankSelectRef }}
+    >
       <div className="modal-overlay">
         <div className="modal">
           <div className="modal__header">
-            <h2 className="modal__title">Add a bank account</h2>
+            <h2 id={titleId} className="modal__title">
+              Add a bank account
+            </h2>
             <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
               ×
             </button>
@@ -60,7 +68,7 @@ export function AddBankAccountModal({ isOpen, onClose, onAdd, defaultHolderName 
             <label className="field__label" htmlFor="bank-code">
               Bank
             </label>
-            <select id="bank-code" className="select" value={bankCode} onChange={(event) => setBankCode(event.target.value)}>
+            <select ref={bankSelectRef} id="bank-code" className="select" value={bankCode} onChange={(event) => setBankCode(event.target.value)}>
               <option value="">Choose a bank</option>
               {Object.entries(BANK_NAMES).map(([code, name]) => (
                 <option key={code} value={code}>
@@ -79,10 +87,10 @@ export function AddBankAccountModal({ isOpen, onClose, onAdd, defaultHolderName 
           />
           {error ? <p className="field__error" role="alert">{error}</p> : null}
           <div className="modal__footer">
-            <Button variant="ghost" onClick={onClose} disabled={isSaving}>
+            <Button variant="secondary" size="m" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
-            <Button onClick={() => void handleSubmit()} loading={isSaving}>
+            <Button size="m" onClick={() => void handleSubmit()} loading={isSaving}>
               Add account
             </Button>
           </div>
