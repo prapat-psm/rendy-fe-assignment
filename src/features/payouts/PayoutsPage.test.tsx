@@ -115,7 +115,8 @@ describe("PayoutsPage", () => {
       const remove = within(dialog).getByRole("button", { name: "Remove account" });
       await user.click(remove);
 
-      expect(await screen.findByText("We couldn't remove that account. Try again.")).toBeInTheDocument();
+      // The error is announced inside the modal dialog, where screen readers are confined.
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("We couldn't remove that account. Try again.");
       await waitFor(() => expect(remove).toBeEnabled());
       expect(screen.getByRole("dialog", { name: "Remove this bank account?" })).toBeInTheDocument();
       expect(dialog).toContainElement(document.activeElement as HTMLElement);

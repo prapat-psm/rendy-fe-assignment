@@ -1,5 +1,5 @@
 import { StrictMode, Suspense, useId, useRef, useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ModalPortal, type ModalDialogOptions } from "./ModalPortal";
@@ -369,6 +369,53 @@ describe("ModalPortal", () => {
       expect(screen.getByRole("textbox", { name: "Notes" })).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("button", { name: "Start" })).toHaveFocus();
+    });
+
+    it("lets focus go to content outside marked with data-modal-allow-focus (e.g. a portalled popover)", async () => {
+      render(
+        <>
+          <div data-modal-allow-focus="">
+            <button type="button">In popover</button>
+          </div>
+          <ModalPortal isOpen dialog={{ labelledBy: "pop" }}>
+            <h2 id="pop">With popover</h2>
+            <button type="button">Inside</button>
+          </ModalPortal>
+        </>,
+      );
+      expect(screen.getByRole("button", { name: "Inside" })).toHaveFocus();
+      screen.getByRole("button", { name: "In popover", hidden: true }).focus();
+      expect(screen.getByRole("button", { name: "In popover", hidden: true })).toHaveFocus();
+    });
+
+    it("brings lost focus back in on the next render (focused button was disabled while busy)", async () => {
+      function BusyDialog() {
+        const [busy, setBusy] = useState(false);
+        return (
+          <ModalPortal isOpen dialog={{ labelledBy: "busy" }}>
+            <h2 id="busy">Busy</h2>
+            <button type="button" disabled={busy}>
+              Cancel
+            </button>
+            <button type="button" disabled={busy} onClick={() => setBusy(true)}>
+              Save
+            </button>
+            <button type="button" hidden onClick={() => setBusy(false)}>
+              Finish
+            </button>
+          </ModalPortal>
+        );
+      }
+      const user = userEvent.setup();
+      render(<BusyDialog />);
+      const save = screen.getByRole("button", { name: "Save" });
+      await user.click(save);
+      // Browsers drop focus to <body> when the focused button becomes disabled; jsdom doesn't.
+      save.blur();
+      expect(document.body).toHaveFocus();
+      // The request fails: the dialog re-renders with its buttons enabled again.
+      act(() => screen.getByRole("button", { name: "Finish", hidden: true }).click());
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     });
   });
 });
