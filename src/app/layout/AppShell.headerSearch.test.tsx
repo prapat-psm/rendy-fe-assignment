@@ -77,6 +77,21 @@ describe("FE-1: only the latest search moves the page", () => {
     await advance(SLOW_SEARCH_MS); // "ca" answers while "cam" is loading
     expect(router.state.location.search).toBe("");
   });
+
+  it("Clear wins over a search that is still loading", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "lens");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // "lens" in flight
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(keywordField()).toHaveValue("");
+
+    await advance(SLOW_SEARCH_MS * 2); // "lens" answers after Clear
+    expect(router.state.location.search).toBe("");
+    expect(keywordField()).toHaveValue("");
+    expect(within(headerTrigger()).getByText("Search for anything")).toBeInTheDocument();
+  });
 });
 
 describe("FE-1: header search follows the page when the visitor moves", () => {
