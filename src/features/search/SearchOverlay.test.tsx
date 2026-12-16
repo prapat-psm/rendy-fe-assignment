@@ -242,6 +242,27 @@ describe("SearchOverlay", () => {
       expect(onCommit.mock.calls[0][0]).toMatchObject({ keyword: "かめら" });
     });
 
+    it("a slider moved just before the panel closes does not search when the panel opens again", () => {
+      onCommit.mockClear();
+      const props = {
+        draft: createDefaultDraft(),
+        onDraftChange: vi.fn(),
+        onCommit,
+        onClear: vi.fn(),
+        onClose: vi.fn(),
+        presentation: "inline" as const,
+      };
+      const { rerender } = render(<SearchOverlay open {...props} />);
+      // An arrow key moves the slider, and Escape closes the panel before the key is released.
+      fireEvent.change(screen.getByRole("slider", { name: "Minimum price slider" }), { target: { value: "30" } });
+      rerender(<SearchOverlay open={false} {...props} />);
+      rerender(<SearchOverlay open {...props} />);
+
+      // Tabbing past the slider after reopening is not a search.
+      fireEvent.blur(screen.getByRole("slider", { name: "Minimum price slider" }));
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
     it("unmounting during the typing pause sends nothing", () => {
       vi.useFakeTimers();
       onCommit.mockClear();
