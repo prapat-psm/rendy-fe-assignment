@@ -49,6 +49,12 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const minimumPrice = parsePrice(draft.minPriceText) ?? PRICE_FLOOR;
   const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
 
+  const typingTimerRef = React.useRef<number | null>(null);
+  const cancelTypingSearch = () => {
+    if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = null;
+  };
+
   React.useEffect(() => {
     // On desktop, search once typing pauses.
     // Mobile only searches on Apply: auto-search there sent double requests.
@@ -56,10 +62,11 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     const hasTypedChange = draft.keywordTouched || draft.minPriceTouched || draft.maxPriceTouched;
     if (!hasTypedChange) return;
 
-    const timeoutId = window.setTimeout(() => {
+    typingTimerRef.current = window.setTimeout(() => {
+      typingTimerRef.current = null;
       onCommitRef.current(draftRef.current);
     }, SEARCH_TYPING_DELAY_MS);
-    return () => window.clearTimeout(timeoutId);
+    return cancelTypingSearch;
   }, [
     draft.keyword,
     draft.keywordTouched,
@@ -120,6 +127,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               // Enter searches and keeps the panel open, so the results update under it.
               if (event.key === "Enter") {
                 event.preventDefault();
+                // This search covers the one waiting for the typing pause.
+                cancelTypingSearch();
                 onCommit(draft);
               }
             }}

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { FakeApi } from "@/api";
 import { SEARCH_TYPING_DELAY_MS } from "@/features/search/SearchOverlay";
@@ -41,5 +41,14 @@ describe("AppShell search requests (FE-2)", () => {
     expect(searchesSince()).toEqual([expect.objectContaining({ q: "lens" })]);
     expect(submittedEvents(api)).toHaveLength(1);
     expect(router.state.location.search).toBe("?q=lens");
+  });
+
+  it("Enter right after typing sends one request", async () => {
+    const { user, api, searchesSince } = await openApp("/");
+    await user.type(await openPanel(user), "tent{Enter}");
+    await settle();
+
+    expect(searchesSince()).toEqual([expect.objectContaining({ q: "tent" })]);
+    expect(submittedEvents(api)).toHaveLength(1);
   });
 });
