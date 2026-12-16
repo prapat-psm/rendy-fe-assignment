@@ -95,6 +95,22 @@ describe("FE-1: only the latest search moves the page", () => {
     expect(screen.getByRole("textbox", { name: "Maximum price" })).toHaveValue("20");
   });
 
+  it("a failed search for an older word does not touch the field", async () => {
+    const { user, api, router } = await renderSlowSearch();
+    api.control.failNext("searchListings");
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "ca");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // "ca" in flight, will fail
+    await user.type(keywordField(), "m");
+    await advance(SLOW_SEARCH_MS);
+    expect(keywordField()).toHaveValue("cam");
+
+    await advance(SLOW_SEARCH_MS);
+    expect(router.state.location.search).toBe("?q=cam");
+    expect(screen.getByText("Mirrorless camera kit")).toBeInTheDocument();
+  });
+
   it("Clear wins over a search that is still loading", async () => {
     const { user, router } = await renderSlowSearch();
 
@@ -138,6 +154,20 @@ describe("FE-1: header search follows the page when the visitor moves", () => {
     await act(() => router.navigate(1));
     expect(router.state.location.search).toBe("?q=tent");
     expect(keywordField()).toHaveValue("tent");
+  });
+
+  it("a later navigation that carries over the panel's history state still updates the field", async () => {
+    const { user, router } = renderApp({ route: "/" });
+    await screen.findByText("Lakeside 4-person tent");
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "lens");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Portrait lens 85mm");
+
+    // Other code passing the current state along (e.g. navigate(to, { state: location.state })).
+    await act(() => router.navigate("/?q=tent", { state: router.state.location.state }));
+    expect(within(headerTrigger()).getByText("tent")).toBeInTheDocument();
   });
 
   it("a category link resets the field to match the page", async () => {
