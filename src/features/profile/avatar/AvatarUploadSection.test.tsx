@@ -1,6 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeApi } from "@/api";
 import { imageFile, renderApp } from "@/test-utils";
+
+const OLD_PHOTO = "https://cdn.lendlot.example/avatars/maya.webp";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("AvatarUploadSection", () => {
   it("shows the uploaded photo once it is saved", async () => {
@@ -21,5 +26,35 @@ describe("AvatarUploadSection", () => {
     fireEvent.change(input, { target: { files: [new File(["%PDF"], "cv.pdf", { type: "application/pdf" })] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a JPEG, PNG or WebP image");
     expect(api.control.calls("uploadAvatar")).toHaveLength(0);
+  });
+
+  it("previews the new photo with its progress while it uploads", async () => {
+    const api = createFakeApi();
+    api.control.setLatency(400, "uploadAvatar");
+    const { user } = renderApp({ route: "/account/profile", api });
+    await screen.findByRole("img", { name: "Maya Chen" });
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+
+    await waitFor(() => expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveAttribute("src", expect.stringMatching(/^blob:/)));
+    const progress = screen.getByRole("progressbar", { name: "Upload progress" });
+    await waitFor(() => expect(Number(progress.getAttribute("aria-valuenow"))).toBeGreaterThan(0));
+
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveAttribute("src", api.control.db.user.avatarUrl);
+  });
+
+  it.each(["uploadAvatar", "updateProfile"] as const)("brings the old photo back and says so when %s fails", async (method) => {
+    const { user, api } = renderApp({ route: "/account/profile" });
+    await screen.findByRole("img", { name: "Maya Chen" });
+    api.control.failNext(method);
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your photo didn't upload");
+    expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveAttribute("src", OLD_PHOTO);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(api.control.db.user.avatarUrl).toBe(OLD_PHOTO);
+    expect(screen.getByRole("button", { name: "Change photo" })).toBeEnabled();
   });
 });
