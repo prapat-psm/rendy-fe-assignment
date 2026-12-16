@@ -41,6 +41,10 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const keywordRef = React.useRef<HTMLInputElement>(null);
   const draftRef = React.useRef(draft);
   draftRef.current = draft;
+  // The parent passes a new `onCommit` on every render, and every search re-renders it. Reading it through a ref
+  // keeps that from re-arming the typing pause.
+  const onCommitRef = React.useRef(onCommit);
+  onCommitRef.current = onCommit;
   const errors = React.useMemo(() => draftErrors(draft), [draft]);
   const minimumPrice = parsePrice(draft.minPriceText) ?? PRICE_FLOOR;
   const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
@@ -53,7 +57,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     if (!hasTypedChange) return;
 
     const timeoutId = window.setTimeout(() => {
-      onCommit(draftRef.current);
+      onCommitRef.current(draftRef.current);
     }, SEARCH_TYPING_DELAY_MS);
     return () => window.clearTimeout(timeoutId);
   }, [
@@ -63,7 +67,6 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     draft.minPriceTouched,
     draft.maxPriceText,
     draft.maxPriceTouched,
-    onCommit,
     open,
     presentation,
   ]);
