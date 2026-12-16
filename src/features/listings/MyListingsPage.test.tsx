@@ -172,3 +172,23 @@ describe("MyListingsPage: the API refuses an unverified email", () => {
     expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
   });
 });
+
+describe("MyListingsPage: publishing after verifying the email", () => {
+  it("publishes straight after verifying, without signing out and in", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    const wizard = await publishFoldingLadder(user);
+
+    await user.click(await within(wizard).findByRole("link", { name: "Verify your email" }));
+    await user.click(await screen.findByRole("button", { name: "Verify email" }));
+    expect(await screen.findByRole("heading", { name: "Your email is verified" })).toBeInTheDocument();
+    expect(api.control.db.session.emailVerified).toBe(true);
+
+    await user.click(screen.getByRole("link", { name: "My listings" }));
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    await publishFoldingLadder(user);
+    expect(await within(screen.getByRole("list", { name: "Your listings" })).findByText("Folding ladder")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
+  });
+});
