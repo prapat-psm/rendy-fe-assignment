@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Outlet, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApi } from "@/api";
 import { track } from "@/lib/analytics";
@@ -25,11 +25,6 @@ const buildHref = (pathname: string, params: URLSearchParams) => {
   return query ? `${pathname}?${query}` : pathname;
 };
 
-/** History state on entries the search panel writes, so that URL change does not overwrite the draft. */
-const SEARCH_PANEL_STATE = { fromSearchPanel: true } as const;
-const isSearchPanelState = (state: unknown) =>
-  typeof state === "object" && state !== null && (state as { fromSearchPanel?: unknown }).fromSearchPanel === true;
-
 const canonicalHref = (href: string) => {
   const [pathname, query = ""] = href.split("?");
   const params = new URLSearchParams(query);
@@ -53,15 +48,6 @@ export function AppShell() {
   const [searchDraft, setSearchDraft] = useState<SearchDraft>(() => draftFromParams(searchParams));
   const searchDisplay = useMemo(() => describeSearch(searchDraft), [searchDraft]);
 
-  // The draft follows the URL when the visitor moves (Back/Forward, a link, first load). When the URL moved
-  // because the panel searched, the draft already holds that search plus anything typed since: copying the
-  // URL back would erase those letters (FE-1).
-  const navigationType = useNavigationType();
-  const urlChangedBySearchPanel = navigationType !== "POP" && isSearchPanelState(location.state);
-  useEffect(() => {
-    if (urlChangedBySearchPanel) return;
-    setSearchDraft(draftFromParams(searchParams));
-  }, [searchParams, urlChangedBySearchPanel]);
 
   // One history entry per search: the first change after the panel opens adds an entry (Back returns to the
   // results before it), later changes while it stays open update that entry.
@@ -71,6 +57,17 @@ export function AppShell() {
   const currentHrefRef = useRef(currentHref);
   currentHrefRef.current = currentHref;
   const searchHrefRef = useRef<string | null>(null);
+
+  // The draft follows the URL when the visitor moves (Back/Forward, a link, first load). The one URL change it
+  // skips is the one the panel's own search just made: the draft already holds that search plus anything typed
+  // since, and copying the URL back would erase those letters (FE-1). One-shot, so nothing sticks to history.
+  const panelNavigationHrefRef = useRef<string | null>(null);
+  useEffect(() => {
+    const fromPanel = panelNavigationHrefRef.current === currentHref;
+    panelNavigationHrefRef.current = null;
+    if (fromPanel) return;
+    setSearchDraft(draftFromParams(searchParams));
+  }, [currentHref, searchParams]);
 
   useEffect(() => {
     // The visitor moved somewhere else (Back, a link): the next search starts a new entry.
@@ -82,7 +79,8 @@ export function AppShell() {
     const target = canonicalHref(href);
     if (target === currentHrefRef.current) return false;
     searchHrefRef.current = target;
-    navigate(href, { replace: searchEntryAddedRef.current, state: SEARCH_PANEL_STATE });
+    panelNavigationHrefRef.current = target;
+    navigate(href, { replace: searchEntryAddedRef.current });
     searchEntryAddedRef.current = true;
     return true;
   };
