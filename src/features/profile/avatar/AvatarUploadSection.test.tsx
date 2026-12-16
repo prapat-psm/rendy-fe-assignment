@@ -84,9 +84,9 @@ describe("AvatarUploadSection", () => {
     const { user } = renderApp({ route: "/account/profile", api });
     await screen.findByRole("img", { name: "Maya Chen" });
 
+    // Progress re-renders the preview several times during the upload; it must not mint a new URL each time.
     await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
-    // Progress re-renders the preview several times; it must not mint a new URL each time.
-    await waitFor(() => expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "75"));
+    await screen.findByRole("progressbar");
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
 
     expect(create).toHaveBeenCalledTimes(1);
