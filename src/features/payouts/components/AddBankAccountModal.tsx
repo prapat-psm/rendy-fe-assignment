@@ -59,7 +59,7 @@ export function AddBankAccountModal({ isOpen, onClose, onAdd, defaultHolderName 
             <h2 id={titleId} className="modal__title">
               Add a bank account
             </h2>
-            <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+            <button type="button" className="icon-button" onClick={onClose} aria-label="Close" disabled={isSaving}>
               ×
             </button>
           </div>
