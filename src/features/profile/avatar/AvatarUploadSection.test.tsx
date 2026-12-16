@@ -122,4 +122,33 @@ describe("AvatarUploadSection", () => {
     expect(alert).not.toHaveTextContent("previous");
     expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveTextContent("MC");
   });
+
+  it("reports the underlying error so support can tell failures apart", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { user, api } = renderApp({ route: "/account/profile" });
+    await screen.findByRole("img", { name: "Maya Chen" });
+    api.control.failNext("updateProfile");
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+
+    await screen.findByRole("alert");
+    expect(logged).toHaveBeenCalledWith("Avatar upload failed", expect.any(Error));
+  });
+
+  it("replaces the upload failure with the validation message when the next file is not an image", async () => {
+    const { user, api } = renderApp({ route: "/account/profile" });
+    await screen.findByRole("img", { name: "Maya Chen" });
+    api.control.failNext("uploadAvatar");
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+    await screen.findByRole("alert");
+
+    fireEvent.change(screen.getByLabelText("Choose a profile photo"), {
+      target: { files: [new File(["%PDF"], "cv.pdf", { type: "application/pdf" })] },
+    });
+
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("Choose a JPEG, PNG or WebP image");
+    expect(alerts[0]).not.toHaveTextContent("didn't upload");
+  });
 });
