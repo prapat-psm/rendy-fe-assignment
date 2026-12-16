@@ -49,10 +49,10 @@ Fill in one section per ticket. Short is fine; we read every line. Say what you 
 
 ## Code review (REVIEW.md)
 
-- **What I found:** the most serious problem in `AddressListCard` is that a failed refresh *after* a successful save is reported as a failed save. The UI rolls back or keeps a deleted row, and its versions go stale, so the next action fails as well. I reproduced this, the overlapping-actions `STALE_VERSION` case and the "error plus empty state" case against the fake API with throwaway tests (`failNext`, `setLatency`) before writing the comments.
-- **Refactor:** none. The review is comments only, so the PR author can choose the fix. The main suggestion is to move to `useQuery`/`useMutation` with invalidation, plus FE-3's dialog mode and `Button` variants for the delete confirmation.
-- **Tests:** none committed. REVIEW.md lists the tests I would ask for with the fix.
-- **Next steps / risks:** product needs to decide what happens when the default address is deleted (comment 8).
+- **Cause:** `AddressListCard` keeps server state by hand. Its `try` blocks treat "the refresh after a save failed" as "the save failed", so the screen rolls back, or keeps a deleted row, while the server has already changed. Its versions then go stale, so the next action fails too. The `getProfile` refetch it awaits doesn't touch address data, and it is the most likely call to fail.
+- **Fix:** test-first, following the superpowers TDD workflow (plan in `docs/superpowers/plans/`). Each cycle: write the failing tests, watch them fail for the expected reason, then write the smallest fix. Cycle 1: no rollback after a successful save. Cycle 2: row actions disabled during set default, and `CONFLICT` reloads the list and explains. Cycle 3: load error with "Try again", the list stays visible during a delete, and Escape is ignored mid-delete. Then a refactor to `features/address/hooks.ts` (`useQuery`/`useMutation` with invalidation), with every test kept green.
+- **Tests added:** 6 in `AddressListCard.test.tsx`. They cover refresh failure after set default and after delete, overlapping actions, a stale-version delete, a load error and retry, and delete in progress. The 3 existing tests are unchanged and still pass.
+- **Next steps / risks:** move the delete dialog onto FE-3's `ModalPortal` dialog mode and `Button` variants once that merges, which also covers focus. Decide with product what deleting the default address should do (REVIEW 8). The set-default flow still sends the whole address because the API has no partial update.
 
 ## Anything else
 

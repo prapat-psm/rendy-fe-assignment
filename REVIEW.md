@@ -10,7 +10,7 @@ You may also refactor the component, but you do not have to. If you do, keep the
 
 Thanks for this. The happy path is solid and the tests read well. My main concern is that the component treats "a follow-up step failed" as "the change failed". When the server has already saved a change but the refresh that follows fails, the UI tells the user the opposite of what happened and keeps stale versions, so the next action fails too. Most of the other comments follow from hand-rolling server state (loading, error, versions, refetch) in `useState` instead of React Query, which the rest of the app uses.
 
-I checked every behaviour claim below against the fake API with throwaway tests (`failNext`, `setLatency`). They are not part of this change; the "Suggested tests" section lists the ones I would add with the fix.
+Every behaviour claim below is backed by a test in `AddressListCard.test.tsx` that I wrote first and watched fail against the original file (TDD). I then fixed the component until it passed. The "What this branch fixes" section at the end maps each comment to its test.
 
 ## Comments
 
@@ -107,6 +107,20 @@ The same comparator is written twice. The second one sorts `optimisticAddresses`
 - `event.stopPropagation()` on "Use as default": no parent listens for clicks, so remove it, or add a comment saying what it guards against.
 - `console.error` in two places: use the app's error reporting, or remove it. It is noisy in test output too.
 - `data || []` (line 50) is not needed with typed data.
+
+## What this branch fixes
+
+I fixed the component test-first (red, green, then refactor). The plan is in `docs/superpowers/plans/2026-12-16-address-list-card-review.md`. Every new test failed against the original file for the reason in its comment before I changed any code.
+
+| Comment | Test in `AddressListCard.test.tsx` | Status |
+|---|---|---|
+| 1, 2 | "keeps the new default when the refresh after saving fails", "removes a deleted address even when the refresh after deleting fails" | Fixed: profile refetch removed; rollback only when the mutation fails |
+| 3 | "disables every row action while a new default is being saved", "reloads the list and explains when a delete hits a stale version" | Fixed |
+| 4 | "shows a load error with Try again instead of the empty state" | Fixed |
+| 5, 9, 10, 11, 12 | All of the above (refactor kept them green) | Fixed: `features/address/hooks.ts` with `useQuery`/`useMutation`; no `any`; a single sort helper; set default spreads the address |
+| 6 | "keeps the list on screen and ignores Escape while a delete is running" | Partly fixed: the list stays and the dialog can't close mid-delete. Focus after a delete is still open |
+| 7 | Same test, for Escape | Partly fixed: the focus trap and shared `Button` wait for FE-3's `ModalPortal` dialog mode |
+| 8 | None | Open: needs a product decision |
 
 ## Suggested tests for the fix
 
