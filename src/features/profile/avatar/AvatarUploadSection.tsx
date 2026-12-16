@@ -5,7 +5,8 @@ import "./AvatarUploadSection.css";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const UPLOAD_FAILED_MESSAGE = "Your photo didn't upload, so we kept your previous one. Please try again.";
+const UPLOAD_FAILED_MESSAGE = "Your photo didn't upload. Please try again.";
+const UPLOAD_FAILED_KEPT_MESSAGE = "Your photo didn't upload, so we kept your previous one. Please try again.";
 
 export interface AvatarUploadSectionProps {
   avatarUrl: string | null;
@@ -115,7 +116,7 @@ export function AvatarUploadSection({ avatarUrl, displayName }: AvatarUploadSect
           <p className="field__hint">JPEG, PNG or WebP, up to 5 MB.</p>
           {validationError || uploadFailed ? (
             <p className="field__error" role="alert">
-              {validationError ?? UPLOAD_FAILED_MESSAGE}
+              {validationError ?? (avatarUrl ? UPLOAD_FAILED_KEPT_MESSAGE : UPLOAD_FAILED_MESSAGE)}
             </p>
           ) : null}
         </div>
