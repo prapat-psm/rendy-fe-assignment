@@ -228,6 +228,20 @@ describe("SearchOverlay", () => {
       expect(onCommit.mock.calls).toEqual([[expect.objectContaining({ keyword: "tent" }), { close: true }]]);
     });
 
+    it("Enter that confirms an IME composition does not search", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const keyword = screen.getByRole("searchbox", { name: "Keyword" });
+      fireEvent.change(keyword, { target: { value: "かめら" } });
+      fireEvent.keyDown(keyword, { key: "Enter", isComposing: true });
+      expect(onCommit).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(keyword, { key: "Enter" });
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ keyword: "かめら" });
+    });
+
     it("unmounting during the typing pause sends nothing", () => {
       vi.useFakeTimers();
       onCommit.mockClear();
