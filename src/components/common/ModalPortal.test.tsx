@@ -182,5 +182,65 @@ describe("ModalPortal", () => {
       screen.getByRole("button", { name: "Behind", hidden: true }).focus();
       expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
     });
+
+    it("returns focus to the opener after Escape", async () => {
+      const { user, opener } = await openDialog();
+      await user.keyboard("{Escape}");
+      expect(opener).toHaveFocus();
+    });
+
+    it("returns focus to the opener after closing from a button inside", async () => {
+      const { user, opener } = await openDialog();
+      await user.click(screen.getByRole("button", { name: "Last" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    });
+
+    it("returns focus to returnFocusRef when the opener may be gone", async () => {
+      function WithReturnTarget() {
+        const [open, setOpen] = useState(true);
+        const targetRef = useRef<HTMLButtonElement>(null);
+        return (
+          <>
+            <button type="button" ref={targetRef}>
+              Target
+            </button>
+            <ModalPortal isOpen={open} dialog={{ labelledBy: "done-title", onClose: () => setOpen(false), returnFocusRef: targetRef }}>
+              <h2 id="done-title">Done dialog</h2>
+              <button type="button">OK</button>
+            </ModalPortal>
+          </>
+        );
+      }
+      const user = userEvent.setup();
+      render(<WithReturnTarget />);
+      expect(screen.getByRole("button", { name: "OK" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("button", { name: "Target" })).toHaveFocus();
+    });
+
+    it("lets only the innermost of two open dialogs handle Escape and Tab", async () => {
+      const outerClose = vi.fn();
+      const innerClose = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <>
+          <ModalPortal isOpen dialog={{ labelledBy: "outer", onClose: outerClose }}>
+            <h2 id="outer">Outer</h2>
+            <button type="button">Outer button</button>
+          </ModalPortal>
+          <ModalPortal isOpen dialog={{ labelledBy: "inner", onClose: innerClose }}>
+            <h2 id="inner">Inner</h2>
+            <button type="button">Inner button</button>
+          </ModalPortal>
+        </>,
+      );
+      expect(screen.getByRole("button", { name: "Inner button" })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Inner button" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(innerClose).toHaveBeenCalledTimes(1);
+      expect(outerClose).not.toHaveBeenCalled();
+    });
   });
 });
