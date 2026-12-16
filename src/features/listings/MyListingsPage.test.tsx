@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { createFakeApi } from "@/api";
+import { ApiError, createFakeApi } from "@/api";
 import { renderApp } from "@/test-utils";
 
 describe("MyListingsPage", () => {
@@ -226,5 +226,45 @@ describe("MyListingsPage: a session older than the email verification", () => {
 
     expect(await screen.findByRole("link", { name: "Verify your email" })).toBeInTheDocument();
     expect(api.control.calls("updateListing")).toHaveLength(1);
+  });
+});
+
+describe("MyListingsPage: review follow-ups", () => {
+  it("does not replace a wizard the member opened while the ID was still being checked", async () => {
+    const api = createFakeApi({ seed: { user: { idVerification: "pending" } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await screen.findByRole("list", { name: "Your listings" });
+    api.control.db.user = { ...api.control.db.user, idVerification: "verified" };
+    api.control.setLatency(200, "getProfile");
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    await user.click(screen.getByRole("button", { name: "Edit Cordless drill" }));
+    await waitFor(() => expect(api.control.calls("getProfile").length).toBeGreaterThan(1));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(screen.getByRole("dialog", { name: "Edit listing" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add a listing" })).not.toBeInTheDocument();
+  });
+
+  it("hides a listing after re-issuing a session older than the email verification", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    api.control.db.user = { ...api.control.db.user, emailVerified: true };
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Hide Cordless drill" }));
+
+    expect(await screen.findByRole("button", { name: "Show Cordless drill" })).toBeInTheDocument();
+    expect(api.control.calls("updateListing")).toHaveLength(2);
+  });
+
+  it("retries only once, even if the write is refused again after the refresh", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    api.control.db.user = { ...api.control.db.user, emailVerified: true };
+    api.control.failNext("updateListing", new ApiError("FORBIDDEN", "Verify your email", "EMAIL_NOT_VERIFIED"), 2);
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Hide Cordless drill" }));
+
+    expect(await screen.findByRole("link", { name: "Verify your email" })).toBeInTheDocument();
+    expect(api.control.calls("updateListing")).toHaveLength(2);
+    expect(api.control.calls("refreshSession")).toHaveLength(1);
   });
 });

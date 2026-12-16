@@ -8,8 +8,11 @@ describe("VerifyEmailPage", () => {
   const unverifiedEmail = () => createFakeApi({ seed: { user: { emailVerified: false } } });
 
   it("updates the session the app has cached, so other pages see the verified email", async () => {
-    const { user, queryClient } = renderApp({ route: "/account/verify-email", api: unverifiedEmail() });
-    queryClient.setQueryData<SessionClaims | undefined>(sessionQueryKey, undefined);
+    const api = unverifiedEmail();
+    const { user, queryClient } = renderApp({ route: "/account/verify-email", api });
+    // As on a real visit: the app already holds the claims issued at sign-in, with the email unverified.
+    queryClient.setQueryData<SessionClaims>(sessionQueryKey, await api.getSession());
+    expect(queryClient.getQueryData<SessionClaims>(sessionQueryKey)?.emailVerified).toBe(false);
     await user.click(await screen.findByRole("button", { name: "Verify email" }));
 
     await screen.findByRole("heading", { name: "Your email is verified" });
