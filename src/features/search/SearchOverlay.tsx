@@ -92,6 +92,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const releaseSlider = () => {
     if (!sliderMovedRef.current) return;
     sliderMovedRef.current = false;
+    // On the mobile sheet this only forgets the move on purpose: the sheet searches on Apply.
     if (autoSearch) commitNow(draftRef.current);
   };
 
@@ -227,6 +228,10 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
+              // A drag can end without a pointerup on the slider (cancelled by scrolling, released outside it). Settle
+              // it there, so the move is not left pending for the next Tab onto the slider.
+              onPointerCancel={releaseSlider}
+              onBlur={releaseSlider}
             />
             <input
               type="range"
@@ -241,6 +246,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
+              onPointerCancel={releaseSlider}
+              onBlur={releaseSlider}
             />
           </div>
         </fieldset>

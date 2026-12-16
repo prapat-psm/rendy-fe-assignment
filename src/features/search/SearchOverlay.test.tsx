@@ -186,5 +186,35 @@ describe("SearchOverlay", () => {
       expect(onCommit).toHaveBeenCalledTimes(1);
       expect(onCommit.mock.calls[0][0]).toMatchObject({ minPriceText: "10" });
     });
+
+    it("a slider drag cancelled by the browser searches once, and a later Tab onto it sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: "120" } });
+      fireEvent.pointerCancel(slider); // e.g. a touch drag taken over by scrolling: no pointerup follows
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ maxPriceText: "120" });
+
+      fireEvent.keyUp(slider, { key: "Tab" });
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it("a slider released outside itself searches when it loses focus, and a later Tab onto it sends nothing", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      const slider = screen.getByRole("slider", { name: "Minimum price slider" });
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: "30" } });
+      fireEvent.blur(slider); // the pointerup landed elsewhere
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ minPriceText: "30" });
+
+      fireEvent.keyUp(slider, { key: "Tab" });
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
   });
 });
