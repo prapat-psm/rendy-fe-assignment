@@ -41,32 +41,84 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   const keywordRef = React.useRef<HTMLInputElement>(null);
   const draftRef = React.useRef(draft);
   draftRef.current = draft;
+  // The parent passes a new `onCommit` on every render, and every search re-renders it. Reading it through a ref
+  // keeps that from re-arming the typing pause.
+  const onCommitRef = React.useRef(onCommit);
+  onCommitRef.current = onCommit;
+  // Only the inline desktop panel searches by itself. The mobile sheet searches on Apply only: auto-search there
+  // sent double requests.
+  const autoSearch = presentation === "inline";
   const errors = React.useMemo(() => draftErrors(draft), [draft]);
   const minimumPrice = parsePrice(draft.minPriceText) ?? PRICE_FLOOR;
   const maximumPrice = parsePrice(draft.maxPriceText) ?? PRICE_CEILING;
 
+  const typingTimerRef = React.useRef<number | null>(null);
+  const cancelTypingSearch = React.useCallback(() => {
+    if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = null;
+  }, []);
+  // Whether a slider moved since its last release (see releaseSlider).
+  const sliderMovedRef = React.useRef(false);
+  // A closed or unmounted panel, or one that just became the mobile sheet, must not search later.
   React.useEffect(() => {
-    // On desktop, search once typing pauses.
-    // Mobile only searches on Apply: auto-search there sent double requests.
-    if (!open || presentation !== "inline") return;
-    const hasTypedChange = draft.keywordTouched || draft.minPriceTouched || draft.maxPriceTouched;
-    if (!hasTypedChange) return;
+    if (!open || !autoSearch) cancelTypingSearch();
+    // A slider moved right before closing never gets its release: forget the move, so it can't search later.
+    if (!open) sliderMovedRef.current = false;
+  }, [open, autoSearch, cancelTypingSearch]);
+  React.useEffect(() => cancelTypingSearch, [cancelTypingSearch]);
 
-    const timeoutId = window.setTimeout(() => {
-      onCommit(draftRef.current);
+  // Searches start from the visitor's own actions, never from an effect that watches the draft: the draft also
+  // changes when the URL does (and URL fields count as "touched"), and that must not send a request.
+  /** Searches with the latest draft once typing pauses. Each keystroke restarts the wait. */
+  const scheduleTypingSearch = () => {
+    cancelTypingSearch();
+    if (!autoSearch) return;
+    typingTimerRef.current = window.setTimeout(() => {
+      typingTimerRef.current = null;
+      onCommitRef.current(draftRef.current);
     }, SEARCH_TYPING_DELAY_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [
-    draft.keyword,
-    draft.keywordTouched,
-    draft.minPriceText,
-    draft.minPriceTouched,
-    draft.maxPriceText,
-    draft.maxPriceTouched,
-    onCommit,
-    open,
-    presentation,
-  ]);
+  };
+  /** Searches now. A search waiting for the typing pause is dropped: this one covers it. */
+  const commitNow = (nextDraft: SearchDraft, options?: SearchCommitOptions) => {
+    cancelTypingSearch();
+    return onCommitRef.current(nextDraft, options);
+  };
+
+  // A slider searches when it is released, and only if it moved since the last release: tabbing onto it, or clicking
+  // its thumb without moving it, sends nothing.
+  const moveSlider = (nextDraft: SearchDraft) => {
+    onDraftChange(nextDraft);
+    sliderMovedRef.current = true;
+    // Drop any typed search still waiting (keyword or price): the release sends the whole draft, typed text included.
+    cancelTypingSearch();
+  };
+  const releaseSlider = () => {
+    if (!sliderMovedRef.current) return;
+    sliderMovedRef.current = false;
+    // On the mobile sheet this only forgets the move on purpose: the sheet searches on Apply.
+    if (autoSearch) commitNow(draftRef.current);
+  };
+
+  // While a slider is held, a release anywhere on the page ends the drag: the pointerup does not always reach the
+  // slider, and moving it dropped any typed search, so a lost release would search nothing at all.
+  const releaseSliderRef = React.useRef(releaseSlider);
+  releaseSliderRef.current = releaseSlider;
+  const stopWatchingReleaseRef = React.useRef<(() => void) | null>(null);
+  const watchSliderRelease = () => {
+    stopWatchingReleaseRef.current?.();
+    const onRelease = () => {
+      stopWatchingReleaseRef.current?.();
+      releaseSliderRef.current();
+    };
+    window.addEventListener("pointerup", onRelease);
+    window.addEventListener("pointercancel", onRelease);
+    stopWatchingReleaseRef.current = () => {
+      window.removeEventListener("pointerup", onRelease);
+      window.removeEventListener("pointercancel", onRelease);
+      stopWatchingReleaseRef.current = null;
+    };
+  };
+  React.useEffect(() => () => stopWatchingReleaseRef.current?.(), []);
 
   React.useEffect(() => {
     if (open) keywordRef.current?.focus();
@@ -75,16 +127,18 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   if (!open) return null;
 
   const clearFilters = () => {
+    cancelTypingSearch();
+    sliderMovedRef.current = false;
     onClear();
     keywordRef.current?.focus();
   };
 
-  const applySearch = () => onCommit(draft, { close: true });
+  const applySearch = () => commitNow(draft, { close: true });
 
   const changeDate = (field: "startDate" | "endDate", value: string) => {
     const nextDraft: SearchDraft = { ...draft, [field]: value || null, datesTouched: true };
     onDraftChange(nextDraft);
-    if (nextDraft.startDate && nextDraft.endDate) onCommit(nextDraft);
+    if (autoSearch && nextDraft.startDate && nextDraft.endDate) commitNow(nextDraft);
   };
 
   const panel = (
@@ -114,14 +168,18 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
             placeholder="Try “tent” or “camera”"
             value={draft.keyword}
             onKeyDown={(event) => {
-              // Enter searches and keeps the panel open, so the results update under it.
-              if (event.key === "Enter") {
+              // Enter searches. The inline panel stays open, so the results update under it. On the mobile sheet Enter
+              // (the keyboard's Search key) is Apply, so the sheet still searches only through Apply.
+              // Enter that only confirms an IME composition (Japanese, Chinese, ...) is not a search.
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                onCommit(draft);
+                if (autoSearch) commitNow(draft);
+                else applySearch();
               }
             }}
             onChange={(event) => {
               onDraftChange({ ...draft, keyword: event.target.value, keywordTouched: true });
+              scheduleTypingSearch();
             }}
           />
         </label>
@@ -163,6 +221,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 aria-invalid={errors.minPrice ? true : undefined}
                 onChange={(event) => {
                   onDraftChange({ ...draft, minPriceText: event.target.value.replace(/[^0-9,]/g, ""), minPriceTouched: true });
+                  scheduleTypingSearch();
                 }}
               />
             </label>
@@ -175,6 +234,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 aria-invalid={errors.maxPrice ? true : undefined}
                 onChange={(event) => {
                   onDraftChange({ ...draft, maxPriceText: event.target.value.replace(/[^0-9,]/g, ""), maxPriceTouched: true });
+                  scheduleTypingSearch();
                 }}
               />
             </label>
@@ -191,10 +251,15 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               aria-label="Minimum price slider"
               onChange={(event) => {
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
-                onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
+                moveSlider({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
               }}
-              onPointerUp={() => onCommit(draftRef.current)}
-              onKeyUp={() => onCommit(draftRef.current)}
+              onPointerDown={watchSliderRelease}
+              onPointerUp={releaseSlider}
+              onKeyUp={releaseSlider}
+              // A drag can end without a pointerup on the slider (cancelled by scrolling, released outside it). Settle
+              // it there, so the move is not left pending for the next Tab onto the slider.
+              onPointerCancel={releaseSlider}
+              onBlur={releaseSlider}
             />
             <input
               type="range"
@@ -205,10 +270,13 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               aria-label="Maximum price slider"
               onChange={(event) => {
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
-                onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
+                moveSlider({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
               }}
-              onPointerUp={() => onCommit(draftRef.current)}
-              onKeyUp={() => onCommit(draftRef.current)}
+              onPointerDown={watchSliderRelease}
+              onPointerUp={releaseSlider}
+              onKeyUp={releaseSlider}
+              onPointerCancel={releaseSlider}
+              onBlur={releaseSlider}
             />
           </div>
         </fieldset>
