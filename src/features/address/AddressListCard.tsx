@@ -30,6 +30,8 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   // state first made the section flash "no addresses" before the data.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [pendingDeleteAddress, setPendingDeleteAddress] = useState<Address | null>(null);
   const [settingDefaultAddressId, setSettingDefaultAddressId] = useState<string | null>(null);
   const [initialLoadSettled, setInitialLoadSettled] = useState(false);
@@ -42,7 +44,10 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   const loadAddresses = async ({ showLoading = true, quiet = false }: { showLoading?: boolean; quiet?: boolean } = {}) => {
     try {
       if (showLoading) setLoading(true);
-      if (!quiet) setError(null);
+      if (!quiet) {
+        setError(null);
+        setLoadFailed(false);
+      }
       const data: any = await api.listAddresses();
       const items = data || [];
       const sorted = [...items].sort((a: any, b: any) => {
@@ -58,7 +63,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
         onAddressesLoaded?.(0);
       } else if (!quiet) {
         console.error("Error loading addresses:", err);
-        setError(err?.message || "We couldn't load your addresses");
+        setLoadFailed(true);
       }
     } finally {
       if (showLoading) setLoading(false);
@@ -118,14 +123,14 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   useEffect(() => {
     if (!pendingDeleteAddress) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !deleting) {
         event.preventDefault();
         setPendingDeleteAddress(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pendingDeleteAddress]);
+  }, [pendingDeleteAddress, deleting]);
 
   const confirmDelete = async () => {
     const address = pendingDeleteAddress;
@@ -137,18 +142,18 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
   const handleDelete = async (addressId: string) => {
     try {
       setError(null);
-      setLoading(true);
+      setDeleting(true);
       const address: any = addresses.find((item) => item.id === addressId);
       await api.deleteAddress(addressId, address.version);
     } catch (err) {
       console.error("Failed to delete address", err);
       if (isConflict(err)) {
         setError(CONFLICT_MESSAGE);
-        await loadAddresses({ quiet: true });
+        await loadAddresses({ showLoading: false, quiet: true });
       } else {
         setError("We couldn't delete this address");
       }
-      setLoading(false);
+      setDeleting(false);
       return;
     }
     // The address is gone on the server. Show that even if the reload fails.
@@ -156,8 +161,8 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
     setAddresses(remaining);
     onAddressesLoaded?.(remaining.length);
     toast.success("Address deleted");
-    await loadAddresses({ quiet: true });
-    setLoading(false);
+    await loadAddresses({ showLoading: false, quiet: true });
+    setDeleting(false);
   };
 
   return (
@@ -168,7 +173,14 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
         </div>
       )}
 
-      {loading ? null : addresses.length > 0 ? (
+      {loading ? null : loadFailed ? (
+        <div className="banner banner--danger" role="alert">
+          We couldn't load your addresses.{" "}
+          <button type="button" className="link-button" onClick={() => void loadAddresses()}>
+            Try again
+          </button>
+        </div>
+      ) : addresses.length > 0 ? (
         <ul className="address-grid" aria-label="Saved addresses">
           {addresses.map((address: any) => {
             const name = address.label || KIND_LABELS[address.kind];
@@ -195,7 +207,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
                       }}
                       aria-label={`Use ${name} as default`}
                       aria-busy={settingDefaultAddressId === address.id}
-                      disabled={loading || Boolean(settingDefaultAddressId)}
+                      disabled={deleting || Boolean(settingDefaultAddressId)}
                     >
                       Use as default
                     </button>
@@ -205,7 +217,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
                     className="link-button link-button--danger"
                     onClick={() => setPendingDeleteAddress(address)}
                     aria-label={`Delete ${name}`}
-                    disabled={loading || Boolean(settingDefaultAddressId)}
+                    disabled={deleting || Boolean(settingDefaultAddressId)}
                   >
                     Delete
                   </button>
@@ -222,7 +234,7 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
         <div
           className="modal-overlay"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !loading) setPendingDeleteAddress(null);
+            if (event.target === event.currentTarget && !deleting) setPendingDeleteAddress(null);
           }}
         >
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="address-delete-title" aria-describedby="address-delete-description">
@@ -233,11 +245,11 @@ export const AddressListCard: React.FC<AddressListCardProps> = ({ onAddressesLoa
               You can add it again later.
             </p>
             <div className="modal__footer">
-              <button type="button" className="link-button" onClick={() => setPendingDeleteAddress(null)} disabled={loading}>
+              <button type="button" className="link-button" onClick={() => setPendingDeleteAddress(null)} disabled={deleting}>
                 Cancel
               </button>
-              <button type="button" className="link-button link-button--danger" onClick={() => void confirmDelete()} disabled={loading} aria-busy={loading || undefined}>
-                {loading ? "Deleting…" : "Delete address"}
+              <button type="button" className="link-button link-button--danger" onClick={() => void confirmDelete()} disabled={deleting} aria-busy={deleting || undefined}>
+                {deleting ? "Deleting…" : "Delete address"}
               </button>
             </div>
           </div>

@@ -81,3 +81,29 @@ describe("AddressListCard: overlapping actions and stale versions", () => {
     expect(await screen.findByRole("button", { name: "Delete Workshop" })).toBeInTheDocument();
   });
 });
+
+describe("AddressListCard: load errors and the delete dialog", () => {
+  it("shows a load error with Try again instead of the empty state", async () => {
+    const api = createFakeApi();
+    api.control.failNext("listAddresses");
+    const { user } = renderApp({ route: "/account/addresses", api });
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load your addresses.");
+    expect(screen.queryByText("You haven't saved an address yet.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("list", { name: "Saved addresses" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the list on screen and ignores Escape while a delete is running", async () => {
+    const api = createFakeApi();
+    api.control.setLatency(200, "deleteAddress");
+    const { user } = renderApp({ route: "/account/addresses", api });
+    await user.click(await screen.findByRole("button", { name: "Delete Studio" }));
+    await user.click(screen.getByRole("button", { name: "Delete address" }));
+    expect(screen.getByRole("list", { name: "Saved addresses" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog", { name: "Delete this address?" })).toBeInTheDocument();
+    expect(await screen.findByText("Address deleted", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
