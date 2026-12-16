@@ -115,6 +115,7 @@ export function AppShell() {
   const clearSearch = () => {
     const params = isHome ? new URLSearchParams(searchParams) : new URLSearchParams();
     SEARCH_PARAM_KEYS.forEach((key) => params.delete(key));
+    latestSearchRef.current += 1; // a search still loading must not bring back what was cleared
     setSearchDraft(createDefaultDraft());
     navigateToSearch(buildHref("/", params));
   };
