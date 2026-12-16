@@ -70,4 +70,22 @@ describe("SearchOverlay", () => {
     fireEvent.keyDown(screen.getByRole("searchbox", { name: "Keyword" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Search and filters" })).not.toBeInTheDocument();
   });
+
+  describe("one search per action (FE-2)", () => {
+    it("a typed price followed by a long slider drag sends only the release", () => {
+      vi.useFakeTimers();
+      onCommit.mockClear();
+      render(<Harness />);
+      fireEvent.change(screen.getByRole("textbox", { name: "Maximum price" }), { target: { value: "300" } });
+      const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: "200" } });
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 2)); // still holding the thumb
+      fireEvent.pointerUp(slider);
+      act(() => vi.advanceTimersByTime(SEARCH_TYPING_DELAY_MS * 5));
+
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit.mock.calls[0][0]).toMatchObject({ maxPriceText: "200" });
+    });
+  });
 });

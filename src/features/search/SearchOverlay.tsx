@@ -210,6 +210,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
                 onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
                 sliderMovedRef.current = true;
+                // A typed price may have left a search waiting; the release sends this one instead.
+                cancelTypingSearch();
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
@@ -225,6 +227,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
                 onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
                 sliderMovedRef.current = true;
+                // A typed price may have left a search waiting; the release sends this one instead.
+                cancelTypingSearch();
               }}
               onPointerUp={releaseSlider}
               onKeyUp={releaseSlider}
