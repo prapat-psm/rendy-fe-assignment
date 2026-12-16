@@ -192,3 +192,39 @@ describe("MyListingsPage: publishing after verifying the email", () => {
     expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
   });
 });
+
+describe("MyListingsPage: a session older than the email verification", () => {
+  it("re-issues the session once and publishes when the email was verified elsewhere", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    api.control.db.user = { ...api.control.db.user, emailVerified: true };
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    await publishFoldingLadder(user);
+
+    expect(await within(screen.getByRole("list", { name: "Your listings" })).findByText("Folding ladder")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Verify your email" })).not.toBeInTheDocument();
+    expect(api.control.calls("refreshSession")).toHaveLength(1);
+    expect(api.control.calls("createListing")).toHaveLength(2);
+  });
+
+  it("does not retry when the re-issued session is still unverified", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Add listing" }));
+    const wizard = await publishFoldingLadder(user);
+
+    expect(await within(wizard).findByRole("link", { name: "Verify your email" })).toBeInTheDocument();
+    expect(api.control.calls("createListing")).toHaveLength(1);
+  });
+
+  it("shows the verify-email notice when re-issuing the session fails", async () => {
+    const api = createFakeApi({ seed: { user: { emailVerified: false } } });
+    api.control.db.user = { ...api.control.db.user, emailVerified: true };
+    api.control.failNext("refreshSession");
+    const { user } = renderApp({ route: "/lend", api });
+    await user.click(await screen.findByRole("button", { name: "Hide Cordless drill" }));
+
+    expect(await screen.findByRole("link", { name: "Verify your email" })).toBeInTheDocument();
+    expect(api.control.calls("updateListing")).toHaveLength(1);
+  });
+});
