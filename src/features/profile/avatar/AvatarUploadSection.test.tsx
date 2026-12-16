@@ -71,4 +71,26 @@ describe("AvatarUploadSection", () => {
     await waitFor(() => expect(screen.getByRole("img", { name: "Maya Chen" })).toHaveAttribute("src", api.control.db.user.avatarUrl));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it.each([
+    ["succeeds", false],
+    ["fails", true],
+  ])("creates one blob URL per photo and revokes it when the upload %s", async (_label, fail) => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const api = createFakeApi();
+    api.control.setLatency(200, "uploadAvatar");
+    if (fail) api.control.failNext("uploadAvatar");
+    const { user } = renderApp({ route: "/account/profile", api });
+    await screen.findByRole("img", { name: "Maya Chen" });
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+    // Progress re-renders the preview several times; it must not mint a new URL each time.
+    await waitFor(() => expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "75"));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledWith(create.mock.results[0]?.value);
+  });
 });
