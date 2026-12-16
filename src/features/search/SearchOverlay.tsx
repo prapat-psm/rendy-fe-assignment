@@ -167,7 +167,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
             onKeyDown={(event) => {
               // Enter searches. The inline panel stays open, so the results update under it. On the mobile sheet Enter
               // (the keyboard's Search key) is Apply, so the sheet still searches only through Apply.
-              if (event.key === "Enter") {
+              // Enter that only confirms an IME composition (Japanese, Chinese, ...) is not a search.
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 if (autoSearch) commitNow(draft);
                 else applySearch();
