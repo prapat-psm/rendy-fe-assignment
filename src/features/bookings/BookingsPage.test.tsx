@@ -77,7 +77,42 @@ describe("BookingsPage", () => {
       await app.user.click(within(drawer).getByRole("button", { name: "Try again" }));
 
       expect(await within(drawer).findByText("Cancelled")).toBeInTheDocument();
-      expect(within(drawer).queryByRole("status")).not.toBeInTheDocument();
+      expect(within(drawer).getByRole("status")).toBeEmptyDOMElement();
+      expect(within(drawer).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    });
+
+    it("keeps an empty status region in the drawer, so screen readers announce a later failure", async () => {
+      await openTent();
+      const drawer = screen.getByRole("dialog", { name: "Booking details" });
+      expect(within(drawer).getByRole("status")).toBeEmptyDOMElement();
+    });
+
+    it("keeps the Try again button out of the status region", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+
+      const status = within(screen.getByRole("dialog", { name: "Booking details" })).getByRole("status");
+      expect(status).toHaveTextContent("Couldn't refresh this booking. Showing saved details.");
+      expect(within(status).queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("shows the retry in progress, then the failure again if it fails", async () => {
+      const app = await openTent();
+      app.api.control.failNext("getBooking");
+      await refreshBooking(app);
+
+      const drawer = screen.getByRole("dialog", { name: "Booking details" });
+      app.api.control.setLatency(300, "getBooking");
+      app.api.control.failNext("getBooking");
+      await app.user.click(within(drawer).getByRole("button", { name: "Try again" }));
+
+      expect(within(drawer).getByRole("status")).toHaveTextContent("Refreshing…");
+      expect(within(drawer).getByRole("button", { name: "Try again" })).toBeDisabled();
+
+      await waitFor(() => expect(within(drawer).getByRole("status")).toHaveTextContent("Couldn't refresh this booking. Showing saved details."));
+      expect(within(drawer).getByRole("button", { name: "Try again" })).toBeEnabled();
+      expect(within(drawer).getByText("Omar Haddad")).toBeInTheDocument();
     });
 
     it("shows the booking as not available when the refresh finds it is no longer theirs", async () => {

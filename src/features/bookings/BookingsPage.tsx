@@ -61,6 +61,7 @@ export function BookingsPage() {
         role={role}
         onClose={() => navigate(`/bookings?as=${role}`)}
         refreshFailed={refreshFailed}
+        retrying={refreshFailed && booking.isFetching}
         onRetry={() => void booking.refetch()}
       />
     </div>

@@ -9,22 +9,27 @@ interface BookingDrawerProps {
   onClose: () => void;
   /** The last refresh failed: the details shown are the last ones that loaded. */
   refreshFailed?: boolean;
+  /** A retry of the failed refresh is in flight. */
+  retrying?: boolean;
   onRetry?: () => void;
 }
 
-export function BookingDrawer({ booking, role, onClose, refreshFailed = false, onRetry }: BookingDrawerProps) {
+export function BookingDrawer({ booking, role, onClose, refreshFailed = false, retrying = false, onRetry }: BookingDrawerProps) {
+  const showRefreshNotice = Boolean(booking) && refreshFailed;
   return (
     <SlideOutDrawer isOpen={Boolean(booking)} title="Booking details" onClose={onClose} lockScroll={false}>
-      {booking && refreshFailed ? (
-        <div role="status" className="row">
-          <p>Couldn't refresh this booking. Showing saved details.</p>
-          {onRetry ? (
-            <button type="button" onClick={onRetry}>
-              Try again
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {/* The live region stays mounted while the drawer is open: screen readers announce a change to its text,
+          and often miss a region that appears with its text already in it. The button stays outside it. */}
+      <div className="row">
+        <p role="status" className="booking-refresh-status">
+          {showRefreshNotice ? (retrying ? "Refreshing…" : "Couldn't refresh this booking. Showing saved details.") : null}
+        </p>
+        {showRefreshNotice && onRetry ? (
+          <button type="button" onClick={onRetry} disabled={retrying}>
+            Try again
+          </button>
+        ) : null}
+      </div>
       {booking ? (
         <dl className="booking-details">
           <dt>Item</dt>
