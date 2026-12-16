@@ -78,6 +78,23 @@ describe("FE-1: only the latest search moves the page", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("an invalid draft does not cancel the last valid search, and keeps what the visitor typed", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "ca");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // "ca" in flight
+    await user.type(screen.getByRole("textbox", { name: "Minimum price" }), "80");
+    await user.type(screen.getByRole("textbox", { name: "Maximum price" }), "20");
+    expect(screen.getByText("Maximum must be at least the minimum")).toBeInTheDocument();
+
+    await advance(SLOW_SEARCH_MS * 2); // "ca" answers; the invalid prices were never searched
+    expect(router.state.location.search).toBe("?q=ca");
+    expect(keywordField()).toHaveValue("ca");
+    expect(screen.getByRole("textbox", { name: "Minimum price" })).toHaveValue("80");
+    expect(screen.getByRole("textbox", { name: "Maximum price" })).toHaveValue("20");
+  });
+
   it("Clear wins over a search that is still loading", async () => {
     const { user, router } = await renderSlowSearch();
 
