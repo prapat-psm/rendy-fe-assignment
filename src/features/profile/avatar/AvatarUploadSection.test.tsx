@@ -93,4 +93,19 @@ describe("AvatarUploadSection", () => {
     expect(revoke).toHaveBeenCalledTimes(1);
     expect(revoke).toHaveBeenCalledWith(create.mock.results[0]?.value);
   });
+
+  it("revokes the preview URL when the page closes mid-upload", async () => {
+    const create = vi.spyOn(URL, "createObjectURL");
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const api = createFakeApi();
+    api.control.setLatency(1000, "uploadAvatar");
+    const { user, unmount } = renderApp({ route: "/account/profile", api });
+    await screen.findByRole("img", { name: "Maya Chen" });
+
+    await user.upload(screen.getByLabelText("Choose a profile photo"), imageFile());
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    unmount();
+
+    expect(revoke).toHaveBeenCalledWith(create.mock.results[0]?.value);
+  });
 });
