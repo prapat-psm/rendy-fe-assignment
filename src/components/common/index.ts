@@ -1,4 +1,4 @@
-export { Button, type ButtonProps } from "./Button";
+export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Input, type InputProps } from "./Input";
 export { ModalPortal } from "./ModalPortal";
 export { SlideOutDrawer, type SlideOutDrawerProps } from "./SlideOutDrawer";
