@@ -50,6 +50,35 @@ describe("FE-1: header search keeps what the visitor typed", () => {
   });
 });
 
+describe("FE-1: only the latest search moves the page", () => {
+  it("does not show an older search that answers after a newer one", async () => {
+    const { user, api, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "ten");
+    await advance(SEARCH_TYPING_DELAY_MS); // "ten" sent, slow
+    api.control.setLatency(100, "searchListings");
+    await user.type(keywordField(), "t");
+    await advance(SEARCH_TYPING_DELAY_MS + 100); // "tent" sent and answered first
+    expect(router.state.location.search).toBe("?q=tent");
+
+    await advance(SLOW_SEARCH_MS); // "ten" answers late
+    expect(router.state.location.search).toBe("?q=tent");
+    expect(keywordField()).toHaveValue("tent");
+  });
+
+  it("does not briefly show results for a word the visitor already typed past", async () => {
+    const { user, router } = await renderSlowSearch();
+
+    await user.click(headerTrigger());
+    await user.type(keywordField(), "ca");
+    await advance(SEARCH_TYPING_DELAY_MS + 100);
+    await user.type(keywordField(), "m");
+    await advance(SLOW_SEARCH_MS); // "ca" answers while "cam" is loading
+    expect(router.state.location.search).toBe("");
+  });
+});
+
 describe("FE-1: header search follows the page when the visitor moves", () => {
   it("Back and Forward update the field and the header", async () => {
     const { user, router } = renderApp({ route: "/" });
