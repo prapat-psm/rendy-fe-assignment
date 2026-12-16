@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { FakeApi } from "@/api";
 import { SEARCH_TYPING_DELAY_MS } from "@/features/search/SearchOverlay";
@@ -50,5 +50,28 @@ describe("AppShell search requests (FE-2)", () => {
 
     expect(searchesSince()).toEqual([expect.objectContaining({ q: "tent" })]);
     expect(submittedEvents(api)).toHaveLength(1);
+  });
+
+  it("releasing the price slider sends one request", async () => {
+    const { user, api, searchesSince } = await openApp("/");
+    await openPanel(user);
+    const slider = screen.getByRole("slider", { name: "Maximum price slider" });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "100" } });
+    fireEvent.change(slider, { target: { value: "60" } });
+    fireEvent.pointerUp(slider);
+    await settle();
+
+    expect(searchesSince()).toEqual([expect.objectContaining({ maxPrice: 60 })]);
+    expect(submittedEvents(api)).toHaveLength(1);
+  });
+
+  it("opening the panel on a search page sends nothing", async () => {
+    const { user, api, searchesSince } = await openApp("/?q=tent");
+    await openPanel(user);
+    await settle();
+
+    expect(searchesSince()).toHaveLength(0);
+    expect(submittedEvents(api)).toHaveLength(0);
   });
 });

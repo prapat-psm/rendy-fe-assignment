@@ -55,28 +55,23 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     typingTimerRef.current = null;
   };
 
-  React.useEffect(() => {
-    // On desktop, search once typing pauses.
+  // Searches start from the visitor's own actions, never from an effect that watches the draft: the draft also
+  // changes when the URL does (and URL fields count as "touched"), and that must not send a request.
+  /** Searches with the latest draft once typing pauses. Each keystroke restarts the wait. */
+  const scheduleTypingSearch = () => {
+    cancelTypingSearch();
     // Mobile only searches on Apply: auto-search there sent double requests.
-    if (!open || presentation !== "inline") return;
-    const hasTypedChange = draft.keywordTouched || draft.minPriceTouched || draft.maxPriceTouched;
-    if (!hasTypedChange) return;
-
+    if (presentation !== "inline") return;
     typingTimerRef.current = window.setTimeout(() => {
       typingTimerRef.current = null;
       onCommitRef.current(draftRef.current);
     }, SEARCH_TYPING_DELAY_MS);
-    return cancelTypingSearch;
-  }, [
-    draft.keyword,
-    draft.keywordTouched,
-    draft.minPriceText,
-    draft.minPriceTouched,
-    draft.maxPriceText,
-    draft.maxPriceTouched,
-    open,
-    presentation,
-  ]);
+  };
+  /** Searches now. A search waiting for the typing pause is dropped: this one covers it. */
+  const commitNow = (nextDraft: SearchDraft, options?: SearchCommitOptions) => {
+    cancelTypingSearch();
+    return onCommitRef.current(nextDraft, options);
+  };
 
   React.useEffect(() => {
     if (open) keywordRef.current?.focus();
@@ -89,12 +84,12 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     keywordRef.current?.focus();
   };
 
-  const applySearch = () => onCommit(draft, { close: true });
+  const applySearch = () => commitNow(draft, { close: true });
 
   const changeDate = (field: "startDate" | "endDate", value: string) => {
     const nextDraft: SearchDraft = { ...draft, [field]: value || null, datesTouched: true };
     onDraftChange(nextDraft);
-    if (nextDraft.startDate && nextDraft.endDate) onCommit(nextDraft);
+    if (nextDraft.startDate && nextDraft.endDate) commitNow(nextDraft);
   };
 
   const panel = (
@@ -127,13 +122,12 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               // Enter searches and keeps the panel open, so the results update under it.
               if (event.key === "Enter") {
                 event.preventDefault();
-                // This search covers the one waiting for the typing pause.
-                cancelTypingSearch();
-                onCommit(draft);
+                commitNow(draft);
               }
             }}
             onChange={(event) => {
               onDraftChange({ ...draft, keyword: event.target.value, keywordTouched: true });
+              scheduleTypingSearch();
             }}
           />
         </label>
@@ -175,6 +169,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 aria-invalid={errors.minPrice ? true : undefined}
                 onChange={(event) => {
                   onDraftChange({ ...draft, minPriceText: event.target.value.replace(/[^0-9,]/g, ""), minPriceTouched: true });
+                  scheduleTypingSearch();
                 }}
               />
             </label>
@@ -187,6 +182,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 aria-invalid={errors.maxPrice ? true : undefined}
                 onChange={(event) => {
                   onDraftChange({ ...draft, maxPriceText: event.target.value.replace(/[^0-9,]/g, ""), maxPriceTouched: true });
+                  scheduleTypingSearch();
                 }}
               />
             </label>
@@ -205,8 +201,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.min(Number(event.target.value), maximumPrice);
                 onDraftChange({ ...draft, minPriceText: formatPrice(nextPrice), minPriceTouched: true });
               }}
-              onPointerUp={() => onCommit(draftRef.current)}
-              onKeyUp={() => onCommit(draftRef.current)}
+              onPointerUp={() => commitNow(draftRef.current)}
+              onKeyUp={() => commitNow(draftRef.current)}
             />
             <input
               type="range"
@@ -219,8 +215,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 const nextPrice = Math.max(Number(event.target.value), minimumPrice);
                 onDraftChange({ ...draft, maxPriceText: formatPrice(nextPrice), maxPriceTouched: true });
               }}
-              onPointerUp={() => onCommit(draftRef.current)}
-              onKeyUp={() => onCommit(draftRef.current)}
+              onPointerUp={() => commitNow(draftRef.current)}
+              onKeyUp={() => commitNow(draftRef.current)}
             />
           </div>
         </fieldset>
