@@ -117,6 +117,13 @@ These are written in full under each ticket. In short:
 - Screen-reader gestures on the price sliders may send `change` without a key or pointer release, so the search would wait for blur (FE-2). This needs testing on a real device.
 - The dialog mode pulls focus back from anything focusable in another portal (a toast's Dismiss button, a popover). No dialog opens one today. If one does, add an allow-list (FE-3).
 
+### Test environment: React Router navigation and AbortSignal
+
+- **Cause:** After a clean install, 19 tests across six files failed during navigation. Vitest installed jsdom's `AbortController` and `AbortSignal` alongside Node's native `Request`. React Router passed a jsdom signal to that constructor, which rejected it before navigation could update the URL.
+- **Decision:** `vite.config.ts` selects `src/test-utils/environment.ts`. It saves Node's two abort constructors before jsdom setup, restores them together afterwards, and returns Vitest's original teardown. This keeps real request cancellation available to the router and preserves the existing DOM test setup.
+- **Verification:** On Node 24.16.0, the same 17 test files went from 152/171 to 171/171 passing. Type checking and the production build also passed.
+- **Trade-off:** A future DOM test using `addEventListener` with a signal may need a jsdom-native signal. Recheck this override when upgrading Vitest or jsdom.
+
 ### State of the hand-in
 
 - Each ticket is one branch and one pull request (see the link in each section). The PRs touch different files, apart from their own section of this file.
